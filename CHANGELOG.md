@@ -1,5 +1,13 @@
 # Release Notes for Craft Backup
 
+## 2.7.0 - 2026-11-30
+
+### Added
+- Amazon S3 as a backup target. The new `fs` target driver writes into any Craft filesystem, picked by its handle, so the bucket and credentials stay in Craft's filesystem settings. Install `craftcms/aws-s3` for S3. The driver refuses filesystems with public URLs. See the README for the setup.
+
+### Changed
+- Backups no longer copy the included files into the temp folder before archiving them. The archive reads each file from its original location, so a run needs less free space in the temp folder by the size of those files. For 20 GB of media, that's 20 GB less.
+
 ## 2.6.0 - 2026-11-24
 
 > **Breaking change for custom target drivers:** `TargetInterface::list()` now takes a `string $kind = self::KIND_BACKUP` parameter. A driver registered through `EVENT_REGISTER_TARGET_DRIVERS` that still declares `list(): array` causes a fatal error after the update. Add the parameter and return only the files of that kind: `KIND_BACKUP`, `KIND_SANITIZED`, or `KIND_CRAFT`. The built-in `local` and `sftp` drivers are already updated.
