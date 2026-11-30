@@ -16,8 +16,10 @@ use webhubworks\backup\models\BackupConfig;
  */
 class SanitizePreview
 {
-    public function __construct(private readonly CraftSchema $schema = new CraftSchema())
-    {
+    public function __construct(
+        private readonly CraftSchema $schema = new CraftSchema(),
+        private readonly CraftBackups $backups = new CraftBackups(),
+    ) {
     }
 
     /**
@@ -105,6 +107,11 @@ class SanitizePreview
             foreach (array_diff_key($projectFields, array_flip($unknown)) as $handle => $rule) {
                 $fields[$handle] = ['formatter' => is_string($rule) ? $rule : null, 'description' => null, 'custom' => true];
             }
+        }
+
+        $problem = $this->backups->scratchProblem();
+        if ($problem !== null) {
+            $warnings[] = trim($problem['reason'] . ' ' . $problem['fix']);
         }
 
         return [

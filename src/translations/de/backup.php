@@ -128,4 +128,5 @@ return [
     'Addresses' => 'Adressen',
     'GraphQL tokens' => 'GraphQL-Tokens',
     '{count, plural, =1{# table} other{# tables}}' => '{count, plural, =1{# Tabelle} other{# Tabellen}}',
+    'The database user can’t create the scratch database that sanitized copies need. Ask a database admin to run:' => 'Der Datenbank-User kann die Scratch-Datenbank für bereinigte Kopien nicht anlegen. Ein Datenbank-Admin muss dafür Folgendes ausführen:',
 ];

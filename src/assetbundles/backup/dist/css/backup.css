@@ -575,6 +575,18 @@
     margin-left: 6px;
 }
 
+.cb-sanitize-problem {
+    margin-top: 12px;
+    color: var(--gray-600, #596673);
+}
+
+.cb-sanitize-problem code {
+    display: block;
+    margin-top: 4px;
+    user-select: all;
+    overflow-wrap: anywhere;
+}
+
 .cb-col-action {
     width: 1%;
     white-space: nowrap;

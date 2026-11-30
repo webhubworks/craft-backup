@@ -1,11 +1,25 @@
 <?php
 
 use webhubworks\backup\models\BackupConfig;
+use webhubworks\backup\services\sanitize\CraftBackups;
+use webhubworks\backup\services\sanitize\CraftSchema;
 use webhubworks\backup\services\sanitize\SanitizePreview;
 
-function previewFor(array $sanitize): array
+function previewFor(array $sanitize, ?array $scratchProblem = null): array
 {
-    return (new SanitizePreview())->describe(BackupConfig::fromArray([
+    // ScratchProbeTest covers the probe itself, against the real database user.
+    $backups = new class($scratchProblem) extends CraftBackups {
+        public function __construct(private readonly ?array $problem)
+        {
+        }
+
+        public function scratchProblem(): ?array
+        {
+            return $this->problem;
+        }
+    };
+
+    return (new SanitizePreview(new CraftSchema(), $backups))->describe(BackupConfig::fromArray([
         'compression' => ['format' => 'zip'],
         'encryption' => ['enabled' => false],
         'targets' => ['local' => ['driver' => 'local'], 'offsite' => ['driver' => 'local']],
@@ -66,4 +80,8 @@ it('counts every table a pattern matches', function() {
 
     $entry = collect($preview['emptied'])->firstWhere('pattern', 'search*');
     expect($entry['tables'])->toContain('searchindex');
+});
+
+it('warns when the scratch database can\'t be created', function() {
+    expect(previewFor([], ['reason' => 'No privileges. Run:', 'fix' => 'GRANT ...;'])['warnings'])->toBe(['No privileges. Run: GRANT ...;']);
 });

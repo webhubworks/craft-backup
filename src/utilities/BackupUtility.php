@@ -6,6 +6,7 @@ use Craft;
 use craft\helpers\Html;
 use craft\helpers\UrlHelper;
 use craft\utilities\DbBackup;
+use webhubworks\backup\services\sanitize\CraftBackups;
 
 class BackupUtility extends DbBackup
 {
@@ -20,11 +21,14 @@ class BackupUtility extends DbBackup
     public static function contentHtml(): string
     {
         $html = parent::contentHtml();
+        $problem = (new CraftBackups())->scratchProblem();
 
         // type="button", so a click never submits Craft's backup form around it.
         $button = Html::button(Craft::t('backup', 'Sanitized copy'), [
             'type' => 'button',
-            'class' => ['btn', 'cb-sanitize-button'],
+            'class' => ['btn', 'cb-sanitize-button', $problem !== null ? 'disabled' : null],
+            'disabled' => $problem !== null,
+            'aria-describedby' => $problem !== null ? 'cb-sanitize-problem' : null,
             'title' => Craft::t('backup', 'Database dump with personal data replaced and secrets removed, for developers and staging.'),
             'data' => [
                 'cb-sanitize' => true,
@@ -35,6 +39,17 @@ class BackupUtility extends DbBackup
                 'cb-label-no-download' => Craft::t('backup', 'Sanitized copy is ready, but can’t be downloaded here: it needs a local target and the permission to download backups.'),
             ],
         ]);
+
+        if ($problem !== null) {
+            $note = Html::encode($problem['reason']);
+            if ($problem['fix'] !== null) {
+                $note .= ' ' . Html::tag('code', Html::encode($problem['fix']));
+            }
+            $button .= Html::tag('p', $note, [
+                'id' => 'cb-sanitize-problem',
+                'class' => 'cb-sanitize-problem',
+            ]);
+        }
 
         $marker = '<div class="utility-status">';
         $position = strpos($html, $marker);

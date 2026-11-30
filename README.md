@@ -285,10 +285,22 @@ Create one with `php craft backup/sanitize`, or with the **Sanitized copy** butt
 4. It dumps the scratch database and drops it, even when a step fails.
 5. It packs the dump with the same format, password, and encryption as your backups and uploads it to the targets.
 
-The live database is only read. The database user needs the `CREATE DATABASE` and `DROP DATABASE` privileges. Without them, the run fails with an error that says so. On ddev, grant them with:
+The live database is only read. The database user needs to create, fill, and drop the scratch database. A grant on the scratch databases' names is enough, so the live database's grants stay as they are. On MySQL and MariaDB:
+
+```sql
+GRANT ALL PRIVILEGES ON `<db>\_sanitize\_%`.* TO '<user>'@'<host>';
+```
+
+On PostgreSQL, the user needs `CREATEDB`: `ALTER ROLE <user> CREATEDB;`. On ddev, run the grant with:
 
 ```bash
-ddev exec -s db 'mysql -uroot -proot -e "GRANT ALL ON *.* TO '"'"'db'"'"'@'"'"'%'"'"'; FLUSH PRIVILEGES;"'
+ddev mysql -uroot -proot -e "GRANT ALL PRIVILEGES ON \`db\_sanitize\_%\`.* TO 'db'@'%';"
+```
+
+The Backups utility checks this when it opens by creating and dropping a database named `<db>_sanitize_probe`. Without the privileges, it disables the **Sanitized copy** button and shows the grant for your database and user. A passing check is cached for 24 hours. If the privileges are revoked in that time, the next run fails with an error and the button is disabled again. To check again right away, clear Craft's data caches:
+
+```bash
+php craft clear-caches/data
 ```
 
 ### What's sanitized without any config

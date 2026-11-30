@@ -61,6 +61,8 @@ class CraftBackups
         } catch (BackupFailedException $e) {
             throw $e;
         } catch (Throwable $e) {
+            // The utility's button stays enabled on a cached pass, so make it check again.
+            self::forgetProbe();
             throw new BackupFailedException(
                 'Could not create the scratch database for the sanitized copy. The database user needs the CREATE DATABASE and DROP DATABASE privileges. '
                 . 'Error: ' . $e->getMessage(),
@@ -120,6 +122,91 @@ class CraftBackups
                 throw new BackupFailedException("The {$setting} general config setting doesn't use the {database} token, so it can't be pointed at the scratch database. Use {database} in it, or a closure, to create sanitized copies.");
             }
         }
+    }
+
+    /**
+     * Returns why a sanitized copy can't run, with the SQL that fixes it when
+     * there is one, or null when it can run. Only creating and dropping a
+     * throwaway database proves the privileges, so it does that. A pass is
+     * cached for a day; a failure is checked again on the next call.
+     *
+     * @return array{reason: string, fix: ?string}|null
+     */
+    public function scratchProblem(): ?array
+    {
+        try {
+            $this->assertCommandsTargetConnection();
+        } catch (BackupFailedException $e) {
+            return ['reason' => $e->getMessage(), 'fix' => null];
+        }
+
+        // shortcut: Craft 6 isn't probed, so the button stays enabled there; add a Laravel probe once Craft 6 is supported.
+        if (CraftSchema::isCraft6()) {
+            return null;
+        }
+
+        $db = Craft::$app->getDb();
+        $cache = Craft::$app->getCache();
+        $cacheKey = self::probeCacheKey();
+        if ($cache->get($cacheKey)) {
+            return null;
+        }
+
+        $source = (string) (Db::parseDsn($db->dsn)['dbname'] ?? '');
+        $name = $db->quoteTableName(self::scratchName($source, 'probe'));
+        try {
+            $db->createCommand("DROP DATABASE IF EXISTS {$name}")->execute();
+            $db->createCommand("CREATE DATABASE {$name}")->execute();
+            // MySQL gives the creator no rights inside the new database, so the restore needs a table to prove them.
+            // PostgreSQL makes the creator the owner and can't reach another database from this connection.
+            if (!$db->getIsPgsql()) {
+                $db->createCommand("CREATE TABLE {$name}.`probe` (`id` INT)")->execute();
+            }
+            $db->createCommand("DROP DATABASE {$name}")->execute();
+        } catch (Throwable $e) {
+            try {
+                $db->createCommand("DROP DATABASE IF EXISTS {$name}")->execute();
+            } catch (Throwable) {
+            }
+            return [
+                'reason' => Craft::t('backup', 'The database user can’t create the scratch database that sanitized copies need. Ask a database admin to run:'),
+                'fix' => $this->grantStatement($source),
+            ];
+        }
+
+        $cache->set($cacheKey, true, 86400);
+        return null;
+    }
+
+    /**
+     * Forgets a passing probe, for example after a run failed on privileges anyway.
+     */
+    public static function forgetProbe(): void
+    {
+        if (!CraftSchema::isCraft6()) {
+            Craft::$app->getCache()->delete(self::probeCacheKey());
+        }
+    }
+
+    private static function probeCacheKey(): string
+    {
+        $db = Craft::$app->getDb();
+        return 'backup.sanitize-probe.' . md5($db->dsn . '|' . $db->username);
+    }
+
+    private function grantStatement(string $source): string
+    {
+        $db = Craft::$app->getDb();
+        if ($db->getIsPgsql()) {
+            return 'ALTER ROLE ' . $db->quoteTableName((string) $db->createCommand('SELECT current_user')->queryScalar()) . ' CREATEDB;';
+        }
+
+        // CURRENT_USER() is the account the server matched, `user@host`, which is what GRANT needs.
+        [$user, $host] = explode('@', (string) $db->createCommand('SELECT CURRENT_USER()')->queryScalar(), 2) + [1 => '%'];
+        // Only databases named like the scratch ones, so the live database's grants stay as they are.
+        $pattern = addcslashes(self::scratchName($source, ''), '_%') . '%';
+
+        return "GRANT ALL PRIVILEGES ON `{$pattern}`.* TO '{$user}'@'{$host}';";
     }
 
     public static function scratchName(string $source, string $runId): string
