@@ -1,5 +1,10 @@
 # Release Notes for Craft Backup
 
+## 2.7.2 - 2026-11-30
+
+### Added
+- The Backups utility checks whether the database user can create the scratch database for sanitized copies. If it can't, the **Sanitized copy** button is disabled, and a note shows the `GRANT` statement for your database and user. The same note appears as a warning on the **Sanitized copy** card. A `backupCommand` or `restoreCommand` without the `{database}` token also disables the button. A passing check is cached for 24 hours; `php craft clear-caches/data` runs it again right away.
+
 ## 2.7.1 - 2026-11-30
 
 ### Security
