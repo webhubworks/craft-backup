@@ -439,7 +439,7 @@ ddev composer install
 ddev composer check
 ```
 
-`composer check` runs the coding standard (ECS), static analysis (PHPStan), and the Pest tests. On the first run, the tests install Craft into the ddev database.
+`composer check` runs the coding standard (ECS), static analysis (PHPStan), and the Pest tests. On the first run, the tests install Craft into the ddev database. The target contract tests upload to an SFTP server that ddev starts next to the database, so they're skipped outside ddev.
 
 ## Changelog
 See the [changelog](CHANGELOG.md) for release history.

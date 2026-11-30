@@ -49,7 +49,7 @@ class SftpTarget implements TargetInterface
 
     public function upload(string $localPath, string $remoteFilename, BackupConfig $config): void
     {
-        $stream = fopen($localPath, 'rb');
+        $stream = @fopen($localPath, 'rb');
         if ($stream === false) {
             throw new BackupFailedException("Could not open {$localPath} for upload.");
         }
