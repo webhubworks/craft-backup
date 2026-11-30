@@ -3,6 +3,7 @@
 namespace webhubworks\backup\services;
 
 use FilesystemIterator;
+use Generator;
 use PharData;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -11,7 +12,8 @@ use webhubworks\backup\exceptions\BackupFailedException;
 use ZipArchive;
 
 /**
- * Produces an archive of the staging directory.
+ * Produces an archive of the staging directory plus files read straight from
+ * their source paths, so large media folders aren't copied into the temp folder first.
  *
  * Two container formats:
  *   - tar.gz (default): PharData tar + gzip. No encryption here; use the
@@ -22,22 +24,52 @@ use ZipArchive;
  */
 class Archiver
 {
-    public function archive(string $stagingDir, string $outputPath, string $format = 'tar.gz', ?string $password = null): string
+    /**
+     * @param iterable<string, string> $files Archive name => source path, added next to the staging directory's files.
+     */
+    public function archive(string $stagingDir, string $outputPath, string $format = 'tar.gz', ?string $password = null, iterable $files = []): string
     {
+        $entries = $this->entries($stagingDir, $files);
+
         return match ($format) {
-            'tar.gz' => $this->archiveTarGz($stagingDir, $outputPath),
-            'zip' => $this->archiveZip($stagingDir, $outputPath, $password),
+            'tar.gz' => $this->archiveTarGz($entries, $outputPath),
+            'zip' => $this->archiveZip($entries, $outputPath, $password),
             default => throw new BackupFailedException("Unknown compression format '{$format}'."),
         };
     }
 
-    private function archiveTarGz(string $stagingDir, string $outputTarGz): string
+    /**
+     * @param iterable<string, string> $files
+     * @return Generator<string, string> Archive name => source path.
+     */
+    private function entries(string $stagingDir, iterable $files): Generator
+    {
+        $stagingDir = rtrim($stagingDir, DIRECTORY_SEPARATOR);
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($stagingDir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY,
+        );
+
+        foreach ($iterator as $file) {
+            if ($file instanceof SplFileInfo && $file->isFile()) {
+                $localName = ltrim(substr($file->getPathname(), strlen($stagingDir)), DIRECTORY_SEPARATOR);
+                yield str_replace(DIRECTORY_SEPARATOR, '/', $localName) => $file->getPathname();
+            }
+        }
+
+        yield from $files;
+    }
+
+    /**
+     * @param Generator<string, string> $entries
+     */
+    private function archiveTarGz(Generator $entries, string $outputTarGz): string
     {
         $tarPath = preg_replace('/\.gz$/', '', $outputTarGz);
 
         try {
             $phar = new PharData($tarPath);
-            $phar->buildFromDirectory($stagingDir);
+            $phar->buildFromIterator($entries);
             $phar->compress(\Phar::GZ);
             unset($phar);
 
@@ -55,7 +87,10 @@ class Archiver
         return $outputTarGz;
     }
 
-    private function archiveZip(string $stagingDir, string $outputZip, ?string $password): string
+    /**
+     * @param Generator<string, string> $entries
+     */
+    private function archiveZip(Generator $entries, string $outputZip, ?string $password): string
     {
         if (!class_exists(ZipArchive::class)) {
             throw new BackupFailedException('ZipArchive extension is not available.');
@@ -76,19 +111,8 @@ class Archiver
             $zip->setPassword($password);
         }
 
-        $stagingDir = rtrim($stagingDir, DIRECTORY_SEPARATOR);
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($stagingDir, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::LEAVES_ONLY,
-        );
-
-        foreach ($iterator as $file) {
-            if (!$file instanceof SplFileInfo || !$file->isFile()) {
-                continue;
-            }
-
-            $localName = ltrim(substr($file->getPathname(), strlen($stagingDir)), DIRECTORY_SEPARATOR);
-            if (!$zip->addFile($file->getPathname(), $localName)) {
+        foreach ($entries as $localName => $path) {
+            if (!$zip->addFile($path, $localName)) {
                 throw new BackupFailedException("Could not add '{$localName}' to zip.");
             }
 

@@ -4,6 +4,7 @@ namespace webhubworks\backup\services;
 
 use Craft;
 use craft\helpers\FileHelper;
+use Generator;
 use Throwable;
 use webhubworks\backup\events\ArchiveEvent;
 use webhubworks\backup\events\CleanupEvent;
@@ -130,19 +131,14 @@ class BackupRunner extends Component
                 if (!$onlyDb) {
                     $filesStaging = $stagingDir . DIRECTORY_SEPARATOR . 'files-staging';
                     FileHelper::createDirectory($filesStaging);
-                    $this->stageFiles($config, $filesStaging, $logger);
-                    $archivePaths[] = $this->finishArchive($config, $runId, $dryRun, $filesStaging, $runDir, $logger, 'files');
+                    $archivePaths[] = $this->finishArchive($config, $runId, $dryRun, $filesStaging, $runDir, $logger, 'files', $this->sourceFiles($config, $logger));
                 }
             } else {
                 if (!$onlyFiles) {
                     $this->dumpDatabases($config, $runId, $dryRun, $stagingDir, $logger);
                 }
 
-                if (!$onlyDb) {
-                    $this->stageFiles($config, $stagingDir, $logger);
-                }
-
-                $archivePaths[] = $this->finishArchive($config, $runId, $dryRun, $stagingDir, $runDir, $logger, null);
+                $archivePaths[] = $this->finishArchive($config, $runId, $dryRun, $stagingDir, $runDir, $logger, null, $onlyDb ? [] : $this->sourceFiles($config, $logger));
             }
 
             foreach ($archivePaths as $path) {
@@ -421,12 +417,16 @@ class BackupRunner extends Component
         return $dumps;
     }
 
-    private function stageFiles(BackupConfig $config, string $stagingDir, BackupLogger $logger): void
+    /**
+     * Yields the included files for the archiver to read in place, so they aren't
+     * copied into the temp folder first.
+     *
+     * @return Generator<string, string> Archive name => source path.
+     */
+    private function sourceFiles(BackupConfig $config, BackupLogger $logger): Generator
     {
         // Trailing separator, so /var/www doesn't match /var/www2.
         $rootPrefix = Craft::getAlias('@root') . DIRECTORY_SEPARATOR;
-        $filesDir = $stagingDir . DIRECTORY_SEPARATOR . 'files';
-        FileHelper::createDirectory($filesDir);
 
         $count = 0;
         foreach ((new SourceCollector())->collect($config) as $file) {
@@ -435,13 +435,11 @@ class BackupRunner extends Component
                 ? substr($source, strlen($rootPrefix))
                 : ltrim($source, DIRECTORY_SEPARATOR);
 
-            $dest = $filesDir . DIRECTORY_SEPARATOR . $relative;
-            FileHelper::createDirectory(dirname($dest));
-            copy($source, $dest);
+            yield 'files/' . str_replace(DIRECTORY_SEPARATOR, '/', $relative) => $source;
             $count++;
         }
 
-        $logger->info("Staged {$count} file(s)");
+        $logger->info("Collected {$count} file(s)");
     }
 
     /**
@@ -451,16 +449,16 @@ class BackupRunner extends Component
      * $kind is null for combined runs, 'db' or 'files' for split runs, and
      * 'sanitized' for sanitized copies. When set, it's appended to the
      * filename so split halves are grouped in retention/monitor by their
-     * shared runId.
+     * shared runId. $files are added from their source paths, see sourceFiles().
      */
-    private function finishArchive(BackupConfig $config, string $runId, bool $dryRun, string $stagingDir, string $outputDir, BackupLogger $logger, ?string $kind): string
+    private function finishArchive(BackupConfig $config, string $runId, bool $dryRun, string $stagingDir, string $outputDir, BackupLogger $logger, ?string $kind, iterable $files = []): string
     {
         $extension = $config->compressionFormat === 'zip' ? 'zip' : 'tar.gz';
         $kindSuffix = $kind !== null ? "-{$kind}" : '';
         $filename = sprintf('%s-%s-%s%s.%s', $config->name, date('Y-m-d_H-i-s'), $runId, $kindSuffix, $extension);
         $archivePath = $outputDir . DIRECTORY_SEPARATOR . $filename;
 
-        (new Archiver())->archive($stagingDir, $archivePath, $config->compressionFormat, $config->archivePassword);
+        (new Archiver())->archive($stagingDir, $archivePath, $config->compressionFormat, $config->archivePassword, $files);
 
         $note = $config->archivePassword !== null ? ' (password-protected)' : '';
         $logger->info('Archive built' . $note, ['path' => $archivePath, 'bytes' => filesize($archivePath)]);
