@@ -63,7 +63,7 @@ Copy the `SHA256:...` part of the output into `host_fingerprint`. When the serve
 The `fs` driver writes into any Craft filesystem, so the bucket, credentials, and subfolder stay in Craft's filesystem settings. For Amazon S3:
 
 1. Install Craft's S3 plugin: `ddev composer require craftcms/aws-s3` and `ddev php craft plugin/install aws-s3`.
-2. In **Settings** > **Filesystems**, add an Amazon S3 filesystem for a private bucket, for example with the handle `backups`. Turn off **Files in this filesystem have public URLs**.
+2. In **Settings** > **Filesystems**, add an Amazon S3 filesystem for a bucket with **Block all public access** turned on, for example with the handle `backups`. Turn off **Files in this filesystem have public URLs** and **Make Uploads Public**.
 3. Add the target to `config/backup.php`:
 
 ```php
@@ -75,7 +75,7 @@ The `fs` driver writes into any Craft filesystem, so the bucket, credentials, an
 ],
 ```
 
-The driver refuses a filesystem with public URLs, because anyone who guesses an archive's URL could download your database. Don't use that filesystem for an asset volume. Archives are written to the root of the filesystem, or to its subfolder if one is set.
+The driver refuses a filesystem that has public URLs, makes uploads public, or is used by an asset volume, because each of these would let someone download your database. It can't see the bucket's own policy, so keep **Block all public access** on. Archives are written to the root of the filesystem, or to its subfolder if one is set.
 
 The driver can't tell how much space is left, so `warn_when_disk_space_is_lower_than` only works for `local` targets.
 

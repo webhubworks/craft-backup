@@ -1,5 +1,11 @@
 # Release Notes for Craft Backup
 
+## 2.7.1 - Unreleased
+
+### Security
+- The `fs` target driver refuses Amazon S3 filesystems with **Make Uploads Public** turned on. `craftcms/aws-s3` turns this setting on by default and uploads every file with a public-read ACL, even when the filesystem has no public URLs. On a bucket that allows ACLs, 2.7.0 uploaded backups as publicly readable objects. If you used the `fs` driver with 2.7.0, turn the setting off and make the existing archives in the bucket private.
+- The `fs` target driver refuses filesystems that an asset volume uses, so editors can't download backups from the asset index.
+
 ## 2.7.0 - 2026-11-30
 
 ### Added

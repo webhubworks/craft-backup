@@ -2,7 +2,9 @@
 
 use craft\fs\Local;
 use craft\helpers\FileHelper;
+use craft\models\Volume;
 use craft\services\Fs;
+use craft\services\Volumes;
 use webhubworks\backup\exceptions\BackupFailedException;
 use webhubworks\backup\models\BackupConfig;
 use webhubworks\backup\services\targets\FsTarget;
@@ -127,6 +129,32 @@ it('refuses a filesystem with public URLs', function() {
     fakeFilesystems(['public' => new Local(['handle' => 'public', 'path' => $this->root, 'hasUrls' => true, 'url' => 'https://example.com'])]);
 
     expect(fn() => new FsTarget(['handle' => 'public'], 'site'))->toThrow(BackupFailedException::class, 'has public URLs');
+});
+
+it('refuses a filesystem that makes uploads public', function() {
+    // Stands in for craftcms/aws-s3, whose Make Uploads Public setting defaults to on.
+    fakeFilesystems(['s3' => new class(['handle' => 's3', 'path' => $this->root, 'hasUrls' => false]) extends Local {
+        public bool $makeUploadsPublic = true;
+    }]);
+
+    expect(fn() => new FsTarget(['handle' => 's3'], 'site'))->toThrow(BackupFailedException::class, 'makes uploads public');
+});
+
+it('refuses a filesystem that an asset volume uses', function() {
+    $volumes = Craft::$app->getVolumes();
+    fakeFilesystems(['backups' => new Local(['handle' => 'backups', 'path' => $this->root, 'hasUrls' => false])]);
+    Craft::$app->set('volumes', new class extends Volumes {
+        public function getAllVolumes(): array
+        {
+            return [new Volume(['handle' => 'uploads', 'fsHandle' => 'backups'])];
+        }
+    });
+
+    try {
+        expect(fn() => new FsTarget(['handle' => 'backups'], 'site'))->toThrow(BackupFailedException::class, "used by the asset volume 'uploads'");
+    } finally {
+        Craft::$app->set('volumes', $volumes);
+    }
 });
 
 it('fails on an unknown filesystem handle', function() {

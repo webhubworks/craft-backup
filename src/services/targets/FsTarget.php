@@ -34,6 +34,16 @@ class FsTarget implements TargetInterface
         if ($fs instanceof Fs ? $fs->hasUrls : $fs->getRootUrl() !== null) {
             throw new BackupFailedException("The filesystem '{$handle}' has public URLs. Turn off \"Files in this filesystem have public URLs\" in its settings, or use a filesystem without public URLs for backups.");
         }
+        // craftcms/aws-s3 uploads with a public-read ACL when this is on, whatever visibility the caller asks for.
+        if (property_exists($fs, 'makeUploadsPublic') && $fs->makeUploadsPublic) {
+            throw new BackupFailedException("The filesystem '{$handle}' makes uploads public. Turn off \"Make Uploads Public\" in its settings.");
+        }
+        // Editors with access to the volume could download the dumps from the asset index.
+        foreach (Craft::$app->getVolumes()->getAllVolumes() as $volume) {
+            if ($volume->getFsHandle() === $handle) {
+                throw new BackupFailedException("The filesystem '{$handle}' is used by the asset volume '{$volume->handle}'. Use a filesystem of its own for backups.");
+            }
+        }
 
         $this->fs = $fs;
     }
