@@ -1,7 +1,7 @@
 # Backup
 
 **The go-to backup package for Craft CMS**, heavily inspired by `spatie/laravel-backup`. ([Read why](#yet-another-backup-plugin-heres-why))\
-Command-line only, database and files, compressed, encrypted, shipped off-site over SFTP, and pruned by a GFS retention policy ([GFS what?](#what-is-gfs-retention-and-why-should-i-care)).
+Command-line only, database and files, compressed, encrypted, shipped off-site over SFTP or to Amazon S3, and pruned by a GFS retention policy ([GFS what?](#what-is-gfs-retention-and-why-should-i-care)).
 
 If you've used `laravel-backup` on a Laravel project, you already know how this one feels. See [Compared to spatie/laravel-backup](#compared-to-spatielaravel-backup) for the side-by-side command and feature map.
 
@@ -46,6 +46,7 @@ Each entry under `targets` maps a name (freely chosen) to a driver config. Uploa
 |---|---|---|---|
 | `local` | Writes into a directory on the same host | `root` (path or `@alias`) | — |
 | `sftp` | Uploads via SSH to a remote server | `host`, `username`, and either `password` or `private_key` | `port` (22), `passphrase`, `root` (`/backups`), `timeout` (30), `host_fingerprint` |
+| `fs` | Writes into a Craft filesystem, such as Amazon S3 | `handle` | — |
 
 #### SFTP host fingerprint
 
@@ -56,6 +57,27 @@ ssh-keyscan -t ed25519 backup.example.com | ssh-keygen -lf - -E sha256
 ```
 
 Copy the `SHA256:...` part of the output into `host_fingerprint`. When the server's host key doesn't match, the upload fails and the run reports the target as failed.
+
+#### Amazon S3 and other Craft filesystems
+
+The `fs` driver writes into any Craft filesystem, so the bucket, credentials, and subfolder stay in Craft's filesystem settings. For Amazon S3:
+
+1. Install Craft's S3 plugin: `ddev composer require craftcms/aws-s3` and `ddev php craft plugin/install aws-s3`.
+2. In **Settings** > **Filesystems**, add an Amazon S3 filesystem for a private bucket, for example with the handle `backups`. Turn off **Files in this filesystem have public URLs**.
+3. Add the target to `config/backup.php`:
+
+```php
+'targets' => [
+    's3' => [
+        'driver' => 'fs',
+        'handle' => 'backups',
+    ],
+],
+```
+
+The driver refuses a filesystem with public URLs, because anyone who guesses an archive's URL could download your database. Don't use that filesystem for an asset volume. Archives are written to the root of the filesystem, or to its subfolder if one is set.
+
+The driver can't tell how much space is left, so `warn_when_disk_space_is_lower_than` only works for `local` targets.
 
 ### Notifications
 
@@ -325,7 +347,7 @@ This plugin deliberately mirrors the CLI surface and config shape of [spatie/lar
 | `craft backup/list`                             | `artisan backup:list`                   |
 | `craft backup/clean`                            | `artisan backup:clean`                  |
 | `config/backup.php`                             | `config/backup.php`                     |
-| `local` + `sftp` targets (more drivers planned) | Filesystem "disks" as targets           |
+| `local`, `sftp`, and Craft filesystem targets   | Filesystem "disks" as targets           |
 | ✅                                              | Database and file backup support        |
 | ✅                                              | Encryption support                      |
 | ✅                                              | GFS retention                           |

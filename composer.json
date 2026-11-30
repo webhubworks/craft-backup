@@ -22,6 +22,9 @@
         "league/flysystem-sftp-v3": "^3.36",
         "phpseclib/phpseclib": "^3.0.51"
     },
+    "suggest": {
+        "craftcms/aws-s3": "Back up to Amazon S3 through a Craft filesystem with the fs target driver."
+    },
     "require-dev": {
         "craftcms/ecs": "dev-main",
         "craftcms/phpstan": "dev-main",

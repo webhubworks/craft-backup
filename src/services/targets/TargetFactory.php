@@ -33,6 +33,7 @@ final class TargetFactory
             $event = new RegisterTargetDriversEvent(['drivers' => [
                 'local' => LocalTarget::class,
                 'sftp' => SftpTarget::class,
+                'fs' => FsTarget::class,
             ]]);
             // Class-level, because the monitor and the control panel resolve targets without a runner instance.
             Event::trigger(BackupRunner::class, BackupRunner::EVENT_REGISTER_TARGET_DRIVERS, $event);

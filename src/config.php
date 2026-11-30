@@ -158,6 +158,9 @@ return [
          *               required: host, username, and either password or private_key
          *               optional: port (22), passphrase, root (/backups), timeout (30),
          *                         host_fingerprint (recommended, see the README)
+         *   'fs'    — writes into a Craft filesystem, such as Amazon S3 from craftcms/aws-s3
+         *               required: handle (the filesystem's handle)
+         *               The filesystem must not have public URLs.
          */
         'targets' => [
             'local' => [
@@ -176,6 +179,10 @@ return [
             //     'timeout' => 30,
             //     // Rejects the connection when the server's host key doesn't match, e.g. 'SHA256:...'.
             //     'host_fingerprint' => App::env('BACKUP_SFTP_HOST_FINGERPRINT') ?: null,
+            // ],
+            // 's3' => [
+            //     'driver' => 'fs',
+            //     'handle' => 'backups',
             // ],
         ],
 
