@@ -15,6 +15,10 @@ function rootPdo(): ?PDO
 }
 
 beforeEach(function() {
+    // CI runs a MySQL service next to PostgreSQL, so check what Craft itself runs on, not only whether root connects.
+    if (!Craft::$app->getDb()->getIsMysql()) {
+        $this->markTestSkipped('Craft runs on PostgreSQL; the grant check is MySQL only.');
+    }
     $this->root = rootPdo() ?? $this->markTestSkipped('No MySQL root access, as in ddev.');
     // In memory, because PHPUnit reports the warnings FileCache suppresses for missing entries.
     $this->cache = Craft::$app->getCache();
