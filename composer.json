@@ -23,7 +23,9 @@
         "phpseclib/phpseclib": "^3.0.51"
     },
     "suggest": {
-        "craftcms/aws-s3": "Back up to Amazon S3 through a Craft filesystem with the fs target driver."
+        "craftcms/aws-s3": "Back up to Amazon S3 through a Craft filesystem with the fs target driver.",
+        "craftcms/azure-blob": "Back up to Azure Blob Storage through a Craft filesystem with the fs target driver.",
+        "craftcms/google-cloud": "Back up to Google Cloud Storage through a Craft filesystem with the fs target driver."
     },
     "require-dev": {
         "craftcms/aws-s3": "^2.0",
