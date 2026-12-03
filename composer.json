@@ -26,7 +26,10 @@
         "craftcms/aws-s3": "Back up to Amazon S3 through a Craft filesystem with the fs target driver."
     },
     "require-dev": {
+        "craftcms/aws-s3": "^2.0",
+        "craftcms/azure-blob": "^2.1",
         "craftcms/ecs": "dev-main",
+        "craftcms/google-cloud": "^2.2",
         "craftcms/phpstan": "dev-main",
         "markhuot/craft-pest-core": "^3.2",
         "pestphp/pest": "^3.8",

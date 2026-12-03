@@ -1,0 +1,25 @@
+# Bucket emulators for the target contract tests (tests/Unit/TargetContractTest.php), reachable from
+# the web container as `s3` (Amazon S3), `gcs` (Google Cloud Storage), and `azurite` (Azure Blob).
+# The tests create their buckets and containers themselves.
+services:
+  s3:
+    container_name: ddev-${DDEV_SITENAME}-s3
+    # Listens on 9090 and accepts any credentials.
+    image: adobe/s3mock:5.2.3
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+  gcs:
+    container_name: ddev-${DDEV_SITENAME}-gcs
+    image: fsouza/fake-gcs-server:1.56.1
+    command: -scheme http -port 4443 -external-url http://gcs:4443
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
+  azurite:
+    container_name: ddev-${DDEV_SITENAME}-azurite
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    command: azurite-blob --blobHost 0.0.0.0 --loose --skipApiVersionCheck --disableProductStyleUrl
+    labels:
+      com.ddev.site-name: ${DDEV_SITENAME}
+      com.ddev.approot: ${DDEV_APPROOT}
