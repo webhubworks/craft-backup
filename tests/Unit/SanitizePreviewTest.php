@@ -66,13 +66,14 @@ it('warns about targets, tables, columns, patterns, and fields that don’t exis
     expect($preview['targets'])->toBe(['local'])
         ->and($preview['tables'])->not->toHaveKey('missing_table')
         ->and($preview['fields'])->toBe([])
-        ->and($preview['warnings'])->toBe([
+        ->and($preview['warnings'])->toBe(array_values(array_filter([
             'Targets in sanitize.targets aren’t configured: nope',
             'No table matches missing_* in sanitize.empty_tables.',
             'Columns in sanitize.tables.addresses don’t exist: missingColumn',
             'Table missing_table in sanitize.tables doesn’t exist.',
+            version_compare(Craft::$app->getVersion(), '5.0', '<') ? 'sanitize.fields needs Craft 5 or later. On Craft 4, custom fields live in the content table; use sanitize.tables for them.' : null,
             'Field handles in sanitize.fields aren’t in any field layout: missingField',
-        ]);
+        ])));
 });
 
 it('counts every table a pattern matches', function() {

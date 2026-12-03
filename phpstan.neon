@@ -12,3 +12,9 @@ parameters:
               - src/services/sanitize/CraftBackups.php
               - src/services/sanitize/CraftSchema.php
               - src/services/sanitize/LaravelScratchDatabase.php
+        # Craft 5 APIs behind a version check, which PHPStan reports when CI analyses against Craft 4.
+        - message: '#Cp::iconSvg\(\)|Fields::getAllLayouts\(\)#'
+          paths:
+              - src/controllers/BackupController.php
+              - src/services/sanitize/CraftSchema.php
+          reportUnmatched: false
