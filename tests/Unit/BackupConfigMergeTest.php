@@ -54,3 +54,12 @@ it('requires at least one target', function() {
     expect(fn() => BackupConfig::fromArray(['compression' => ['format' => 'zip'], 'encryption' => ['enabled' => false]]))
         ->toThrow(InvalidArgumentException::class, 'At least one backup target');
 });
+
+it('removes a target set to null or false, including a bundled one', function(mixed $removed) {
+    $merged = mergeConfig(
+        ['targets' => ['local' => ['driver' => 'local', 'root' => '@storage/backups']]],
+        ['targets' => ['local' => $removed, 'offsite' => ['driver' => 'local', 'root' => '/offsite']]],
+    );
+
+    expect(array_keys(validConfig(['targets' => $merged['targets']])->targets))->toBe(['offsite']);
+})->with([null, false]);

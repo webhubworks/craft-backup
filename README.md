@@ -48,6 +48,8 @@ Each entry under `targets` maps a name (freely chosen) to a driver config. Uploa
 | `sftp` | Uploads via SSH to a remote server | `host`, `username`, and either `password` or `private_key` | `port` (22), `passphrase`, `root` (`/backups`), `timeout` (30), `host_fingerprint` |
 | `fs` | Writes into a Craft filesystem, such as Amazon S3 | `handle` | — |
 
+The bundled config has a `local` target that writes into `@storage/backups`. Set a target to `null` to remove it, including the bundled one: `'local' => null`.
+
 #### SFTP host fingerprint
 
 Set `host_fingerprint` so the plugin only sends backups to your server. Without it, any server that answers on the configured host receives the backup, and every run logs a warning. Get the fingerprint from a machine that you trust:

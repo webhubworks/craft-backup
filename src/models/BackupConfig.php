@@ -114,7 +114,8 @@ final class BackupConfig
             encryptionKey: $encryption['key'] ?? null,
             throttleEnabled: (bool) ($throttle['enabled'] ?? false),
             throttleBytesPerSecond: (int) ($throttle['bytes_per_second'] ?? 5 * 1024 * 1024),
-            targets: (array) ($raw['targets'] ?? []),
+            // null or false removes a target, including the bundled `local` one, which the deep merge would bring back.
+            targets: array_filter((array) ($raw['targets'] ?? []), fn(mixed $definition) => $definition !== null && $definition !== false),
             retention: (array) ($raw['retention'] ?? []),
             logging: (array) ($raw['logging'] ?? []),
             notifications: (array) ($raw['notifications'] ?? []),
