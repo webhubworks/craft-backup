@@ -5,6 +5,7 @@ namespace webhubworks\backup\services\targets;
 use Craft;
 use craft\base\Fs;
 use craft\base\FsInterface;
+use ReflectionMethod;
 use Throwable;
 use webhubworks\backup\exceptions\BackupFailedException;
 use webhubworks\backup\models\BackupConfig;
@@ -34,9 +35,11 @@ class FsTarget implements TargetInterface
         if ($fs instanceof Fs ? $fs->hasUrls : $fs->getRootUrl() !== null) {
             throw new BackupFailedException("The filesystem '{$handle}' has public URLs. Turn off \"Files in this filesystem have public URLs\" in its settings, or use a filesystem without public URLs for backups.");
         }
-        // craftcms/aws-s3 uploads with a public-read ACL when this is on, whatever visibility the caller asks for.
-        if (property_exists($fs, 'makeUploadsPublic') && $fs->makeUploadsPublic) {
-            throw new BackupFailedException("The filesystem '{$handle}' makes uploads public. Turn off \"Make Uploads Public\" in its settings.");
+        // Flysystem filesystems upload with this visibility whatever the caller asks for, as a public-read ACL on
+        // buckets that allow ACLs: craftcms/aws-s3 when Make Uploads Public is on, craftcms/google-cloud when its
+        // visibility is public.
+        if (method_exists($fs, 'visibility') && (new ReflectionMethod($fs, 'visibility'))->invoke($fs) === 'public') {
+            throw new BackupFailedException("The filesystem '{$handle}' makes uploads public. Turn off \"Make Uploads Public\" (Amazon S3) or set \"Visibility\" to Private (Google Cloud Storage) in its settings.");
         }
         // Editors with access to the volume could download the dumps from the asset index.
         foreach (Craft::$app->getVolumes()->getAllVolumes() as $volume) {

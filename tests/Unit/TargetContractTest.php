@@ -195,14 +195,28 @@ it('refuses a filesystem with public URLs', function() {
     expect(fn() => new FsTarget(['handle' => 'public'], 'site'))->toThrow(BackupFailedException::class, 'has public URLs');
 });
 
-it('refuses a filesystem that makes uploads public', function() {
-    // Stands in for craftcms/aws-s3, whose Make Uploads Public setting defaults to on.
-    fakeFilesystems(['s3' => new class(['handle' => 's3', 'path' => $this->root, 'hasUrls' => false]) extends Local {
-        public bool $makeUploadsPublic = true;
-    }]);
+it('refuses an S3 filesystem that makes uploads public', function() {
+    // craftcms/aws-s3 turns Make Uploads Public on by default.
+    fakeFilesystems(['s3' => new craft\awss3\Fs(['handle' => 's3', 'bucket' => 'backups', 'hasUrls' => false])]);
 
     expect(fn() => new FsTarget(['handle' => 's3'], 'site'))->toThrow(BackupFailedException::class, 'makes uploads public');
 });
+
+it('refuses a Google Cloud Storage filesystem with public visibility', function() {
+    fakeFilesystems(['gcs' => new craft\googlecloud\Fs(['handle' => 'gcs', 'bucket' => 'backups', 'hasUrls' => false, 'visibility' => 'public'])]);
+
+    expect(fn() => new FsTarget(['handle' => 'gcs'], 'site'))->toThrow(BackupFailedException::class, 'makes uploads public');
+});
+
+it('accepts bucket filesystems that upload privately', function(craft\base\FsInterface $fs) {
+    fakeFilesystems(['backups' => $fs]);
+
+    expect(new FsTarget(['handle' => 'backups'], 'site'))->toBeInstanceOf(FsTarget::class);
+})->with([
+    'S3' => fn() => new craft\awss3\Fs(['handle' => 'backups', 'bucket' => 'backups', 'hasUrls' => false, 'makeUploadsPublic' => false]),
+    'Google Cloud Storage' => fn() => new craft\googlecloud\Fs(['handle' => 'backups', 'bucket' => 'backups', 'hasUrls' => false]),
+    'Azure Blob' => fn() => new craft\azureblob\Fs(['handle' => 'backups', 'container' => 'backups', 'connectionString' => 'UseDevelopmentStorage=true', 'hasUrls' => false]),
+]);
 
 it('refuses a filesystem that an asset volume uses', function() {
     $volumes = Craft::$app->getVolumes();
