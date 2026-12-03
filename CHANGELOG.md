@@ -1,5 +1,17 @@
 # Release Notes for Craft Backup
 
+## 2.8.0 - 2026-12-03
+
+### Added
+- Google Cloud Storage and Azure Blob Storage as backup targets. The `fs` target driver writes into their Craft filesystems from `craftcms/google-cloud` and `craftcms/azure-blob`, so the bucket and credentials stay in Craft's filesystem settings. See the README for the setup for each provider.
+- Set a target to `null` or `false` in `config/backup.php` to remove it, including the bundled `local` target. Before, the bundled `local` target came back after the config merge, and a `null` target caused an error. ([#1](https://github.com/webhubworks/craft-backup/issues/1))
+
+### Changed
+- The README is reorganized: features and the comparison with `spatie/laravel-backup` come first, followed by setup, targets, and the rest of the configuration.
+
+### Security
+- The `fs` target driver refuses Google Cloud Storage filesystems with **Visibility** set to **Public**. With that setting, `craftcms/google-cloud` uploads every file with a public-read ACL, even when the filesystem has no public URLs. The driver now asks the filesystem which visibility it uploads with, so it refuses any filesystem that uploads files as public.
+
 ## 2.7.2 - 2026-11-30
 
 ### Added
