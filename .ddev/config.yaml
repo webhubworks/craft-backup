@@ -1,7 +1,7 @@
 name: craft-backup
 type: php
 docroot: .
-php_version: "8.2"
+php_version: "8.5"
 webserver_type: nginx-fpm
 xdebug_enabled: false
 additional_hostnames: []
@@ -11,16 +11,14 @@ database:
     version: "8.0"
 use_dns_when_possible: true
 composer_version: "2"
-web_environment:
+web_environment: []
     # The test database, see phpunit.xml.
-    - CRAFT_DB_DRIVER=mysql
-    - CRAFT_DB_SERVER=db
-    - CRAFT_DB_PORT=3306
-    - CRAFT_DB_DATABASE=db
-    - CRAFT_DB_USER=db
-    - CRAFT_DB_PASSWORD=db
 nodejs_version: "24"
 corepack_enable: false
+# The tests use their own database, see phpunit.xml.
+hooks:
+    post-start:
+        - exec: mysql -uroot -proot -h db -e "CREATE DATABASE IF NOT EXISTS craft_backup_tests"
 
 # Key features of DDEV's config.yaml:
 

@@ -1,61 +1,28 @@
 # Backup
 
-**Database and file backups for Craft CMS, modeled on `spatie/laravel-backup`.** A nightly cron job dumps the database, archives your files, encrypts the archive, and ships it to your own server over SFTP, to Amazon S3, Google Cloud Storage, or Azure Blob Storage. A retention policy prunes old archives, and you get a message when a backup fails or goes stale.
+**Database and file backups for Craft CMS 6, built on `spatie/laravel-backup`.** The plugin sets up Spatie's package for Craft. It schedules the nightly backup, cleanup, and health check, keeps Craft's generated files out of the archive, and adds a Backups utility to the control panel. It also creates sanitized database copies with personal data replaced, for developers and staging.
 
-If you've used `laravel-backup` on a Laravel project, you already know the commands and the config shape. The plugin is free.
+Backups, retention, health checks, and notifications all come from Spatie's package. You configure them in Spatie's `config/backup.php`, and [Spatie's documentation](https://spatie.be/docs/laravel-backup) applies as written. The plugin is free.
+
+Version 3 is for Craft CMS 6. For Craft 4 and 5, use version 2.
 
 ## Features
 
-- **Database and files** in one archive, or in two separate ones.
-- **Off-site targets:** a local folder, SFTP with host key pinning, and any Craft filesystem, such as Amazon S3, Google Cloud Storage, or Azure Blob Storage.
-- **Encryption:** a password-protected AES-256 zip, or an authenticated `tar.gz` envelope with a dependency-free decrypt script for disaster recovery.
-- **GFS retention** keeps every recent backup and thins out older ones to daily, weekly, monthly, and yearly archives.
-- **Notifications** by mail, Slack, Discord, or a signed JSON webhook.
-- **Health checks** with `backup/monitor`, for cron, uptime monitors, and Oh Dear.
-- **Backups utility** in the control panel: backup health, the archives on each target with downloads, and test links for each notification channel.
+- **Backups to any Laravel disk**, such as a local folder, Amazon S3, or an SFTP server, with Spatie's retention, health checks, and notifications by mail, Slack, Discord, or webhook.
+- **Craft-aware file backups** that leave out generated files, such as `public/cpresources` and `storage/runtime`.
+- **A nightly schedule** for backup, cleanup, and health check. Laravel's scheduler is all it needs.
+- **Backups utility** in the control panel: backup health, health checks for each disk, the backups on each disk with downloads, and the configured notifications. It replaces Craft's Database Backup utility.
 - **Sanitized copies:** a database dump with personal data replaced by fake values, for developers and staging.
-- **Events** to skip runs, react to results, and add target drivers of your own.
-
-## Compared to spatie/laravel-backup
-
-The plugin mirrors the commands and the config shape of [spatie/laravel-backup](https://github.com/spatie/laravel-backup), so Laravel developers land on familiar ground.
-
-| Feature | `webhubworks/craft-backup` | `spatie/laravel-backup` |
-|---|---|---|
-| Database and file backups | Yes | Yes |
-| Targets | Local folder, SFTP, and any Craft filesystem, such as Amazon S3, Google Cloud Storage, and Azure Blob Storage | Any Laravel filesystem disk |
-| Encryption | AES-256 zip password, or an authenticated `tar.gz` envelope | AES-256 zip password |
-| GFS retention | Yes | Yes |
-| Health checks | `backup/monitor`, plus an Oh Dear check | `backup:monitor` |
-| Notifications | Mail, Slack, Discord, and a signed JSON webhook | Mail, Slack, Discord, and any Laravel notification channel |
-| Events | Yes | Yes |
-| Control panel | Backups utility | Command line only |
-| Sanitized database copies | Yes | No |
-
-| `webhubworks/craft-backup` | `spatie/laravel-backup` |
-|---|---|
-| `craft backup/run` | `artisan backup:run` |
-| `craft backup/run --only-db` | `artisan backup:run --only-db` |
-| `craft backup/run --only-files` | `artisan backup:run --only-files` |
-| `craft backup/run --only-to=offsite` | `artisan backup:run --only-to-disk=s3` |
-| `craft backup/list` | `artisan backup:list` |
-| `craft backup/clean` | `artisan backup:clean` |
-| `craft backup/monitor` | `artisan backup:monitor` |
-| `config/backup.php` | `config/backup.php` |
 
 ## Requirements
 
-- Craft CMS 4.4 or later, including Craft 5
-- PHP 8.1 or later
-- A database that Craft supports, with its dump tool on the `PATH`. The plugin dumps through `Craft::$app->db->backup()`.
+- Craft CMS 6
+- PHP 8.5 or later
+- The PHP `zip` extension
+- The dump tool for your database on the `PATH`: `mysqldump` for MySQL and MariaDB, `pg_dump` for PostgreSQL
+- Laravel's scheduler and a queue worker
 
-| Engine | Versions | Dump tool |
-|---|---|---|
-| MySQL | 5.7.8 or later, 8.0.5 or later | `mysqldump` |
-| MariaDB | 10.4.6 or later | `mysqldump` |
-| PostgreSQL | 13 or later | `pg_dump` |
-
-Encryption, SFTP, and archives use only PHP extensions that Craft itself requires.
+The plugin installs `spatie/laravel-backup` 10.5 or later as a dependency.
 
 ## Installation
 
@@ -63,269 +30,112 @@ Encryption, SFTP, and archives use only PHP extensions that Craft itself require
 
     ```bash
     composer require webhubworks/craft-backup
-    php craft plugin/install backup
+    php artisan craft:plugin:install backup
     ```
 
-2. Copy the default config into `config/backup.php`:
+2. Publish Spatie's config to `config/backup.php`:
 
     ```bash
-    php craft backup/publish-config
+    php artisan vendor:publish --provider="Spatie\Backup\BackupServiceProvider"
     ```
 
-3. Add a [target](#targets), and test the setup with a database-only run:
+    Set at least the destination disks in `backup.destination.disks` and the mail recipient in `notifications.mail.to`. For details, see [Configuration](#configuration).
+
+3. Run Laravel's scheduler every minute, for example from cron:
+
+    ```
+    * * * * * cd /path/to/site && php artisan schedule:run >> /dev/null 2>&1
+    ```
+
+    The plugin's nightly commands run on one server only, so the default cache store has to support atomic locks, such as `database`, `redis`, or `memcached`.
+
+4. Set the queue connection's `retry_after` to more than 3600 seconds. The utility runs backups and sanitized copies as queue jobs that can take up to an hour. With a lower `retry_after`, a worker starts a long job a second time, and the queue manager shows the job as failed while it still runs. For the `database` queue connection, set it in `.env`:
+
+    ```
+    DB_QUEUE_RETRY_AFTER=3700
+    ```
+
+5. Test the setup with a database-only backup:
 
     ```bash
-    php craft backup/run --only-db
+    php artisan backup:run --only-db
     ```
 
-4. [Schedule](#schedule) `backup/run` from cron.
+## Configuration
 
-`config/backup.php` is multi-environment aware, with `'*'`, `'dev'`, and `'production'` keys like `general.php`. Encryption is off by default. To turn it on, see [Archive format and encryption](#archive-format-and-encryption).
+### Spatie's config
 
-## Targets
+`config/backup.php` is Spatie's config file. It sets what to back up, where to, the retention, the health checks, and the notifications. For every option, see [Spatie's documentation](https://spatie.be/docs/laravel-backup).
 
-Each entry under `targets` maps a name of your choice to a driver config. A run uploads to every target, and retention prunes each target on its own. To restrict `backup/run` or `backup/clean` to one target, pass `--only-to=<name>`.
+Destinations are Laravel disks from `config/filesystems.php`. Amazon S3 needs `league/flysystem-aws-s3-v3`, SFTP needs `league/flysystem-sftp-v3`, and Slack notifications need `laravel/slack-notification-channel`.
 
-| Driver | Writes to | Required keys | Optional keys |
-|---|---|---|---|
-| `local` | A folder on the same server | `root`, a path or `@alias` | None |
-| `sftp` | A remote server over SSH | `host`, `username`, and either `password` or `private_key` | `port` (22), `passphrase`, `root` (`/backups`), `timeout` (30), `host_fingerprint` |
-| `fs` | A Craft filesystem, such as Amazon S3, Google Cloud Storage, or Azure Blob Storage | `handle` | None |
+An archive holds your database and, by default, your `.env`. The plugin doesn't check whether a disk is public, so back up to a private bucket or a folder outside the web root, and set an archive password in `BACKUP_ARCHIVE_PASSWORD`.
 
-The bundled config has a `local` target that writes into `@storage/backups`. Set a target to `null` to remove it, including the bundled one: `'local' => null`.
+### What gets backed up
 
-### SFTP
+Spatie's defaults back up the default database connection and the project folder, `base_path()`, without `vendor`, `node_modules`, and `storage/framework`. The plugin adds Craft's generated files to `backup.source.files.exclude` at runtime, so you don't need to list them:
 
-```php
-'targets' => [
-    'offsite' => [
-        'driver' => 'sftp',
-        'host' => App::env('BACKUP_SFTP_HOST'),
-        'username' => App::env('BACKUP_SFTP_USERNAME'),
-        'private_key' => App::env('BACKUP_SFTP_PRIVATE_KEY'),
-        'root' => App::env('BACKUP_SFTP_ROOT') ?: '/backups',
-        'host_fingerprint' => App::env('BACKUP_SFTP_HOST_FINGERPRINT'),
-    ],
-],
-```
+- `public/vendor/craft`
+- `public/cpresources`
+- `storage/runtime`
+- `storage/backups`
+- `storage/logs`
 
-Set `host_fingerprint` so the plugin only sends backups to your server. Without it, any server that answers on the configured host receives the backup, and every run logs a warning. To get the fingerprint, run this on a machine that you trust:
+### Plugin config
+
+To change the plugin's own settings, publish its config to `config/craft/backup.php`:
 
 ```bash
-ssh-keyscan -t ed25519 backup.example.com | ssh-keygen -lf - -E sha256
+php artisan vendor:publish --tag=backup
 ```
 
-Copy the `SHA256:...` part of the output into `host_fingerprint`. When the server's host key doesn't match, the upload fails and the run reports the target as failed.
+The file has two keys: `schedule` and `sanitize`. For `sanitize`, see [Sanitized copy](#sanitized-copy).
 
-### Amazon S3, Google Cloud Storage, and Azure Blob Storage
+### Schedule
 
-The `fs` driver writes into any Craft filesystem, so the bucket, the credentials, and the subfolder stay in Craft's filesystem settings. Set up the filesystem first:
+With `schedule` set to `true`, the default, the plugin schedules these commands every day:
 
-1. Install Craft's plugin for your provider:
-
-    | Provider | Plugin |
-    |---|---|
-    | Amazon S3 | `composer require craftcms/aws-s3` and `php craft plugin/install aws-s3` |
-    | Google Cloud Storage | `composer require craftcms/google-cloud` and `php craft plugin/install google-cloud` |
-    | Azure Blob Storage | `composer require craftcms/azure-blob` and `php craft plugin/install azure-blob` |
-
-2. Create a private bucket or container at your provider:
-
-    - **Amazon S3:** turn on **Block all public access**.
-    - **Google Cloud Storage:** turn on **Enforce public access prevention**.
-    - **Azure Blob Storage:** set the container's public access level to **Private**.
-
-3. In **Settings** > **Filesystems**, add a filesystem for that bucket, for example with the handle `backups`. Turn off **Files in this filesystem have public URLs**. On Amazon S3, also turn off **Make Uploads Public**. On Google Cloud Storage, set **Visibility** to **Private** or leave it automatic.
-
-4. Add the target to `config/backup.php`:
-
-    ```php
-    'targets' => [
-        'cloud' => [
-            'driver' => 'fs',
-            'handle' => 'backups',
-        ],
-    ],
-    ```
-
-The driver refuses a filesystem that has public URLs, uploads files as public, or is used by an asset volume, because each of these would let someone download your database. It can't see the bucket's or the container's own access settings, so keep them private. Archives go to the root of the filesystem, or to its subfolder if one is set.
-
-The driver uploads by stream, so large archives don't load into memory. It can't tell how much space is left, so `warn_when_disk_space_is_lower_than` works only for `local` targets.
-
-## Schedule
-
-Run `backup/run` from your crontab. This example runs it every night at 3 AM:
-
-```
-0 3 * * * cd /path/to/site && php craft backup/run >> storage/logs/backup.log 2>&1
-```
-
-To pick another schedule, see [crontab.guru](https://crontab.guru/#0_3_*_*_*).
-
-## Notifications
-
-Each channel under `notifications` has the same three events: `on_failure`, `on_success`, and `on_low_disk_space`. Mail takes a list of recipients per event. The other channels take `true` or `false` per event and stay off until you set their URL.
-
-| Channel | Turn on with | Format |
+| Time | Command | Notes |
 |---|---|---|
-| `mail` | Recipient addresses per event | Plain-text email |
-| `slack` | `BACKUP_SLACK_WEBHOOK_URL` | Message in a Slack channel |
-| `discord` | `BACKUP_DISCORD_WEBHOOK_URL` | Embed with a colored sidebar: green for success, red for failure, amber for low disk space |
-| `webhook` | `BACKUP_WEBHOOK_URL` | JSON document for your own tooling |
+| 01:00 | `backup:clean` | Deletes old backups by Spatie's `cleanup` rules. |
+| 01:30 | `backup:run` | Skips the run while an earlier one still runs. |
+| 03:00 | `backup:monitor` | Checks the `monitor_backups` rules and sends a notification. |
 
-The **Notifications** card in the Backups utility lists every configured channel. For Slack, Discord, and the webhook, it has a **Send test notification** link.
-
-### JSON webhook
-
-The webhook POSTs a JSON document like this one:
-
-```json
-{
-    "schema": 1,
-    "event": "on_failure",
-    "status": "failure",
-    "site": "My Site",
-    "timestamp": "2026-11-26T03:00:42+00:00",
-    "run_id": "ead13fb4",
-    "duration_seconds": 42.1,
-    "archives": [{"name": "craft-backup-2026-11-26_03-00-00-ead13fb4.tar.gz.enc", "bytes": 1300000}],
-    "targets": {
-        "local": {"status": "ok", "error": null},
-        "offsite": {"status": "failed", "error": "Connection refused"}
-    },
-    "low_disk_targets": {},
-    "errors": ["target offsite: Connection refused"]
-}
-```
-
-`status` is `success`, `failure`, `low_disk_space`, or `test`. Archive names never include server paths. `schema` changes only when a field changes meaning or goes away, so check it before you parse.
-
-When you set `BACKUP_WEBHOOK_SECRET`, each request carries an `X-Craft-Backup-Signature` header: `sha256=` followed by the hex HMAC-SHA256 of the raw request body, keyed with the secret. Verify it before you trust the body:
+Each command runs on one server only. To pick your own times, set `schedule` to `false` and schedule the commands in `routes/console.php`:
 
 ```php
-$expected = 'sha256=' . hash_hmac('sha256', file_get_contents('php://input'), $secret);
-$valid = hash_equals($expected, $_SERVER['HTTP_X_CRAFT_BACKUP_SIGNATURE'] ?? '');
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::command('backup:clean')->dailyAt('02:00')->onOneServer();
+Schedule::command('backup:run')->dailyAt('02:30')->withoutOverlapping()->onOneServer();
+Schedule::command('backup:monitor')->dailyAt('04:00')->onOneServer();
 ```
 
-## Monitoring
+## Backups utility
 
-A backup that silently stops running is worse than none, because you count on it. `backup/monitor` checks the rules under `monitor_backups` in `config/backup.php`, prints a JSON report, and exits with a non-zero code on failure, so external health checks can call it.
+The Backups utility, under **Utilities** > **Backups**, replaces Craft's Database Backup utility and takes over its ID, `db-backup`. If you had access to Craft's Database Backup utility, you keep access to the Backups utility.
 
-Each rule checks one or more conditions on a named target:
+The utility shows the following:
 
-```php
-'monitor_backups' => [
-    [
-        'target' => 'local',
-        'min_number_of_backups' => 1,
-        'youngest_backup_should_be_within_the_last' => '6h', // s, m, h, or d
-    ],
-],
-```
+- **Health:** the last run, the last successful run, the schedule, and the result of the last health check.
+- **Checks:** Spatie's health checks for each disk.
+- **Backups:** the backups on each disk, with the disk usage.
+- **Notifications:** the configured channels and the events each one receives.
+- **Sanitized copy:** the newest copy, and what a copy does with your config.
 
-`target` is required and must match an entry under `targets`. Both conditions are optional; leave one out to skip it. To get each condition reported on its own, repeat the target in several rules.
+Each action in the utility needs its own permission:
 
-On success, the report looks like this:
-
-```json
-{"status":"ok","checks":[{"target":"local","status":"ok"}]}
-```
-
-On failure:
-
-```json
-{"status":"failure","checks":[{"target":"local","status":"failure","reason":"Youngest backup on 'local' is 2.3d old; max allowed is 6h."}]}
-```
-
-### With Oh Dear
-
-If you use [Oh Dear](https://ohdear.app/) for uptime monitoring, the [craft-ohdear](https://github.com/webhubworks/craft-ohdear) plugin has a `Check::backupHealth()` check that wraps `backup/monitor`. Oh Dear then alerts you by email, Slack, or its other channels as soon as a rule fails.
-
-## Retention
-
-The plugin prunes old archives with a GFS (grandfather, father, son) scheme from the days of tape backups: it keeps every recent backup, some daily and weekly ones, and a few monthly and yearly ones. The defaults keep the following:
-
-| Setting | Default | Keeps |
+| Action | Permission | Notes |
 |---|---|---|
-| `keep_all_for_days` | 7 | Every backup of the last 7 days |
-| `keep_daily_for_days` | 16 | Then the newest backup of each day for 16 more days |
-| `keep_weekly_for_weeks` | 8 | Then one per week for 8 more weeks |
-| `keep_monthly_for_months` | 4 | Then one per month for 4 more months |
-| `keep_yearly_for_years` | 2 | Then one per year for 2 more years |
-
-GFS has two practical benefits:
-
-- **Storage stays bounded.** Nightly backups without pruning pile up a year of full-site archives. GFS caps that without manual cleanup.
-- **The history matches how problems surface.** You usually need yesterday or last week. Sometimes a slow data corruption shows up after a month, and a legal or accounting question can reach back a year. GFS covers all three without keeping hundreds of archives.
-
-To prune without backing up, run `php craft backup/clean`. Add `--dry-run` to see what it would delete.
-
-## Archive format and encryption
-
-Pick the archive format with `compression.format`:
-
-| Format | File name | Encryption |
-|---|---|---|
-| `zip` (default) | `<name>-<timestamp>-<runid>.zip` | `compression.password`, AES-256 |
-| `tar.gz` | `<name>-<timestamp>-<runid>.tar.gz[.enc]` | `encryption` block, AES-256-CBC with HMAC-SHA256 |
-
-`zip` is the default because any archive tool opens it. `tar.gz` compresses better and pairs with an authenticated encryption envelope that detects tampering. Encryption is off by default, so a run writes a plain `.zip` until you set it up.
-
-### Encrypt a zip with a password
-
-Set a password in `.env`. The published `config/backup.php` reads it with `App::env()`:
-
-```
-BACKUP_ARCHIVE_PASSWORD=<a strong password>
-```
-
-To open the archive, use a tool that supports AES-256 zip encryption, such as 7-Zip: `7z x my-site-2026-04-24_03-00-00-abc123.zip`.
-
-### Encrypt a tar.gz with a key
-
-Use this mode for authenticated encryption, which fails on decrypt when an archive was tampered with or cut short. The archive ends in `.tar.gz.enc`, and tools like `openssl enc` or `gpg` can't open it. You decrypt it with the plugin's command or with the standalone script.
-
-1. Generate a base64-encoded 32-byte key once, and store it where you won't lose it, such as a password manager or a team vault:
-
-    ```bash
-    php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
-    ```
-
-2. Turn on encryption in `.env`:
-
-    ```
-    BACKUP_ENCRYPTION_ENABLED=true
-    BACKUP_ENCRYPTION_KEY=<the base64 key>
-    ```
-
-3. In `config/backup.php`, set `compression.format` to `tar.gz`.
-
-Without the key, nobody can recover the archive, you included.
-
-To decrypt on a machine with Craft, the plugin, and the key in `.env`:
-
-```bash
-php craft backup/decrypt my-site-2026-04-24_03-00-00-abc123.tar.gz.enc
-tar -xzf my-site-2026-04-24_03-00-00-abc123.tar.gz
-```
-
-For disaster recovery on any machine with PHP, without Craft:
-
-```bash
-php vendor/webhubworks/craft-backup/scripts/decrypt.php archive.tar.gz.enc archive.tar.gz "$KEY"
-```
-
-`scripts/decrypt.php` has no dependencies. Copy it to the recovery machine together with the archive and the key.
-
-### Restore the contents
-
-Both formats extract to a `db-db.sql` at the root and a `files/` tree that mirrors your `source.include` paths, relative to `@root`. Import the SQL with your database's own tool, such as `mysql < db-db.sql` or `psql -f db-db.sql`, and copy the files back into place.
+| Run a backup | `backup:run` | Queues a job that runs `backup:run`. |
+| Download a backup | `backup:download` | Works for every disk. Files over 500 MB are refused; get those from the disk directly. |
+| Create a sanitized copy | `backup:sanitize` | Queues a job. |
 
 ## Sanitized copy
 
 A sanitized copy is a database dump with personal data replaced by fake values and secrets removed. Hand it to developers or load it into staging instead of a production dump. It isn't a backup: never restore production from it.
 
-Create one with `php craft backup/sanitize`, or with the **Sanitized copy** button next to **Backup** in the Backups utility. The button queues a job, and the copy shows up under **Backups by target** with a **Sanitized** badge when the job finishes. Each target keeps only the newest sanitized copy. Retention and health checks ignore sanitized copies.
+Create one with `php artisan craft:backup:sanitize`, or from the Backups utility, which queues a job. The copy goes to every disk in `backup.destination.disks`, into a `<backup.name>-sanitized/` folder. Each disk keeps only the newest copy. Spatie's cleanup and health checks ignore sanitized copies.
 
 ### How it works
 
@@ -333,7 +143,7 @@ Create one with `php craft backup/sanitize`, or with the **Sanitized copy** butt
 2. It restores the dump into a scratch database on the same server, named `<db>_sanitize_<runId>`.
 3. It rewrites the scratch database.
 4. It dumps the scratch database and drops it, even when a step fails.
-5. It packs the dump with the same format, password, and encryption as your backups and uploads it to the targets.
+5. It zips the dump, encrypted with AES-256 when `backup.password` is set, and writes it to every disk.
 
 The plugin only reads the live database. The database user needs to create, fill, and drop the scratch database. A grant on the scratch databases' names is enough, so the live database's grants stay as they are. On MySQL and MariaDB:
 
@@ -347,28 +157,30 @@ On PostgreSQL, the user needs `CREATEDB`: `ALTER ROLE <user> CREATEDB;`. On ddev
 ddev mysql -uroot -proot -e "GRANT ALL PRIVILEGES ON \`db\_sanitize\_%\`.* TO 'db'@'%';"
 ```
 
-When it opens, the Backups utility checks the privileges by creating and dropping a database named `<db>_sanitize_probe`. Without the privileges, it disables the **Sanitized copy** button and shows the grant for your database and user. A passing check is cached for 24 hours. If the privileges are revoked in that time, the next run fails with an error and the button is disabled again. To check again right away, clear Craft's data caches:
+When it opens, the Backups utility checks the privileges by creating and dropping a database named `<db>_sanitize_probe`. Without the privileges, it disables sanitized copies and shows the grant for your database and user. A passing check is cached for 24 hours. If the privileges are revoked in that time, the next run fails with an error. To check again right away, clear the application cache:
 
 ```bash
-php craft clear-caches/data
+php artisan cache:clear
 ```
 
-The collapsed **Sanitized copy** card in the Backups utility shows what a copy does with your config, and warns about rules that match nothing.
+If you set Craft's `backupCommand` or `restoreCommand`, both need the `{database}` token, so the plugin can point them at the scratch database.
 
 ### What's sanitized without any config
 
-- **Users:** email, username, first, last, and full name, the last login IP, and the password. Every sanitized user gets the password from `sanitize.password`, `password` by default, so you can log in as anyone on staging. Admins stay as they are; to change that, set `sanitize.keep_users`.
-- **Addresses:** names, organization, tax ID, street lines, postal code, and coordinates.
-- **Emptied tables:** the search index, sessions, the queue, tokens, two-factor authentication, SSO identities, and OAuth tokens. From Craft 5 on, also the Craft 4 `content` and `matrixcontent_*` tables, which the Craft 5 upgrade leaves behind with their old data.
+- **Users:** email, unverified email, username, first, last, and full name, the last login IP, the remember token, and the password. Every sanitized user gets the password from `sanitize.password`, `password` by default, so you can log in as anyone on staging. To keep the original password hashes, set it to `null`. Admins stay as they are; to change that, set `sanitize.keep_users`.
+- **Addresses:** names, organization, tax ID, street lines, postal code, sorting code, and coordinates.
+- **Emptied tables:** the search index, sessions, caches, the queue, tokens, two-factor authentication, SSO identities, OAuth tokens, and element activity. Also the Craft 4 `content` and `matrixcontent_*` tables, if an earlier upgrade left them behind.
 - **GraphQL tokens:** replaced, except the public schema's token.
 
 ### Your own rules
 
-A rule is a [Faker formatter](https://fakerphp.org/formatters/) name or a closure that returns the new value. Empty values are never passed to a rule.
+Add your rules to `sanitize` in `config/craft/backup.php`. A rule is a [Faker formatter](https://fakerphp.org/formatters/) name or a closure that returns the new value. Empty values are never passed to a rule.
 
 ```php
 'sanitize' => [
-    // Custom fields by handle, across all element types. Craft 5 and later.
+    // Locale for the fake values.
+    'faker_locale' => 'de_DE',
+    // Custom fields by handle, across all element types.
     'fields' => [
         'phone' => 'phoneNumber',
         'notes' => fn (\Faker\Generator $faker, mixed $value) => $faker->sentence(),
@@ -384,9 +196,7 @@ A rule is a [Faker formatter](https://fakerphp.org/formatters/) name or a closur
 ],
 ```
 
-A closure receives the Faker generator, the current value, and the row with the values earlier rules already produced. Field rules with a formatter name only touch text values; for fields that store arrays, such as Table or Link fields, use a closure. Rules for tables, columns, or fields that don't exist are skipped with a warning in the log.
-
-On Craft 4, custom field values live in the `content` and `matrixcontent_*` tables, so `fields` has no effect there. Use `tables` rules for those columns instead.
+A closure receives the Faker generator, the current value, and the row with the values earlier rules already produced. Field rules with a formatter name only touch text values; for fields that store arrays, such as Table or Link fields, use a closure. Rules for tables, columns, or fields that don't exist are skipped with a warning in the log, and the Backups utility lists them.
 
 ### What it doesn't cover
 
@@ -396,114 +206,152 @@ On Craft 4, custom field values live in the `content` and `matrixcontent_*` tabl
 
 Check a copy before you share it outside your team.
 
-## Events
-
-The backup runner fires events at each step, so a module or plugin can react to a run, skip parts of it, or add its own target drivers. Register listeners on the class, for example in your module's `init()`. The built-in notifications use the same events.
-
-| Constant on `BackupRunner` | Event class | Fires |
-|---|---|---|
-| `EVENT_BEFORE_RUN` | `RunEvent` | Before a run starts. Set `$event->isValid = false` to skip the run. |
-| `EVENT_BEFORE_DB_DUMP` | `DbDumpEvent` | Before each database connection is dumped. Set `$event->isValid = false` to skip it. |
-| `EVENT_ARCHIVE_CREATED` | `ArchiveEvent` | After each archive is built and encrypted. Split runs fire it twice. |
-| `EVENT_AFTER_CLEANUP` | `CleanupEvent` | After retention ran on a target, in a run or in `backup/clean`. |
-| `EVENT_CLEANUP_FAILED` | `CleanupEvent` | When retention failed on a target. `$event->exception` says why. |
-| `EVENT_AFTER_RUN` | `RunResultEvent` | After every run, whether it succeeded or not. |
-| `EVENT_RUN_FAILED` | `RunResultEvent` | After `EVENT_AFTER_RUN`, when the run failed or at least one target failed. |
-| `EVENT_LOW_DISK_SPACE` | `RunResultEvent` | After `EVENT_AFTER_RUN`, when targets fell below their free-disk warning threshold. |
-| `EVENT_REGISTER_TARGET_DRIVERS` | `RegisterTargetDriversEvent` | When target drivers are resolved, for runs, `backup/list`, and `backup/monitor`. |
-
-The event classes live in `webhubworks\backup\events`. A dry run fires only `EVENT_BEFORE_RUN`, `EVENT_BEFORE_DB_DUMP`, and `EVENT_ARCHIVE_CREATED`, each with `$event->dryRun` set to `true`. `backup/clean --dry-run` fires no events.
-
-Skip backups outside production:
-
-```php
-use craft\helpers\App;
-use webhubworks\backup\events\RunEvent;
-use webhubworks\backup\services\BackupRunner;
-use yii\base\Event;
-
-Event::on(BackupRunner::class, BackupRunner::EVENT_BEFORE_RUN, function(RunEvent $event) {
-    if (App::env('CRAFT_ENVIRONMENT') !== 'production') {
-        $event->isValid = false;
-    }
-});
-```
-
-Ping a heartbeat URL after every successful run:
-
-```php
-use webhubworks\backup\events\RunResultEvent;
-
-Event::on(BackupRunner::class, BackupRunner::EVENT_AFTER_RUN, function(RunResultEvent $event) {
-    if ($event->result->isSuccessful()) {
-        Craft::createGuzzleClient()->get(App::env('BACKUP_HEARTBEAT_URL'));
-    }
-});
-```
-
-Add a target driver of your own. The class implements `webhubworks\backup\services\targets\TargetInterface`, and its constructor takes the target's config array and the backup `name`. Its `list()` takes a `$kind`, one of the `TargetInterface::KIND_*` constants, and returns only the files of that kind. Registering a built-in name such as `sftp` replaces that driver.
-
-```php
-use webhubworks\backup\events\RegisterTargetDriversEvent;
-
-Event::on(BackupRunner::class, BackupRunner::EVENT_REGISTER_TARGET_DRIVERS, function(RegisterTargetDriversEvent $event) {
-    $event->drivers['dropbox'] = DropboxTarget::class;
-});
-```
-
-Then use it under `targets` in `config/backup.php`, for example `'dropbox' => ['driver' => 'dropbox', 'token' => App::env('DROPBOX_TOKEN')]`.
-
 ## Commands
 
+The backup commands are Spatie's. For all their options, see [Spatie's documentation](https://spatie.be/docs/laravel-backup).
+
 ```bash
-php craft backup/run                     # Database and files, compress, encrypt, upload, prune
-php craft backup/run --only-db           # Skip the files
-php craft backup/run --only-files        # Skip the database dump
-php craft backup/run --only-to=offsite   # Only the target named "offsite"
-php craft backup/run --disable-cleanup   # Skip retention
-php craft backup/run --dry-run           # Show the plan, change nothing
-php craft backup/list                    # List the backups on each target
-php craft backup/clean                   # Apply retention without backing up
-php craft backup/clean --only-to=offsite # Apply retention on the target named "offsite"
-php craft backup/clean --dry-run         # Show what retention would delete
-php craft backup/monitor                 # Check the monitor_backups rules, print JSON, exit non-zero on failure
-php craft backup/publish-config          # Copy the default config into config/backup.php
-php craft backup/decrypt <in> [out]      # Decrypt a .tar.gz.enc archive to .tar.gz
-php craft backup/sanitize                # Create a sanitized copy of the database
-php craft backup/sanitize --to=local     # Send the sanitized copy only to the target named "local"
+php artisan backup:run                     # Back up the database and files to every disk
+php artisan backup:run --only-db           # Skip the files
+php artisan backup:run --only-files        # Skip the database
+php artisan backup:run --only-to-disk=s3   # Back up to the disk named "s3" only
+php artisan backup:list                    # List the backups on each disk
+php artisan backup:clean                   # Delete old backups by the cleanup rules
+php artisan backup:monitor                 # Check the monitor_backups rules
+php artisan craft:backup:sanitize          # Create a sanitized copy of the database
 ```
 
-## Environment variables
+## Upgrading from 2.x
 
-The published `config/backup.php` reads these from `.env` with `App::env()`, so secrets stay out of version control. Set any of them, or none: unset values fall back to the defaults in the config file.
+Version 3 runs on `spatie/laravel-backup`, so the config, the commands, the events, and the archive format change.
 
-| Variable | Maps to | Purpose |
-|---|---|---|
-| `BACKUP_NAME` | `name` | Prefix for archive file names |
-| `BACKUP_ARCHIVE_PASSWORD` | `compression.password` | AES-256 password when `compression.format` is `zip` |
-| `BACKUP_ENCRYPTION_ENABLED` | `encryption.enabled` | `true`, `false`, `1`, or `0`. Turns on the `.tar.gz.enc` envelope. |
-| `BACKUP_ENCRYPTION_KEY` | `encryption.key` | Base64-encoded 32 bytes, required when encryption is on |
-| `BACKUP_SFTP_HOST` | `targets.<name>.host` | SFTP host name |
-| `BACKUP_SFTP_PORT` | `targets.<name>.port` | SFTP port, `22` by default |
-| `BACKUP_SFTP_USERNAME` | `targets.<name>.username` | SFTP user name |
-| `BACKUP_SFTP_PASSWORD` | `targets.<name>.password` | SFTP password, instead of the private key |
-| `BACKUP_SFTP_PRIVATE_KEY` | `targets.<name>.private_key` | Path to the SSH private key file |
-| `BACKUP_SFTP_PASSPHRASE` | `targets.<name>.passphrase` | Passphrase for the private key |
-| `BACKUP_SFTP_ROOT` | `targets.<name>.root` | Remote folder for the backups |
-| `BACKUP_SFTP_HOST_FINGERPRINT` | `targets.<name>.host_fingerprint` | Host key fingerprint, for example `SHA256:...` |
-| `BACKUP_SLACK_WEBHOOK_URL` | `notifications.slack.webhook_url` | Slack incoming webhook URL |
-| `BACKUP_SLACK_CHANNEL` | `notifications.slack.channel` | Optional Slack channel override |
-| `BACKUP_DISCORD_WEBHOOK_URL` | `notifications.discord.webhook_url` | Discord channel webhook URL |
-| `BACKUP_WEBHOOK_URL` | `notifications.webhook.url` | URL that receives the JSON webhook |
-| `BACKUP_WEBHOOK_SECRET` | `notifications.webhook.secret` | Optional key for the `X-Craft-Backup-Signature` header |
+1. Save a copy of your 2.x `config/backup.php`. Craft 6 reads that path as Spatie's config, so the 2.x file can't stay.
+2. Update the plugin:
 
-## Why another backup plugin
+    ```bash
+    composer require webhubworks/craft-backup:^3.0
+    ```
 
-At webhub, we build on Craft CMS and Laravel, and we want backups to work the same way on every project, whatever it runs on. On Laravel projects, we use Spatie's `laravel-backup`, and we wanted the same reliable setup on Craft. With Craft 5 on Yii and Craft 6 on Laravel, Craft developers will maintain projects on both stacks, so a backup tool that behaves the same on all of them matters. This plugin follows our [Oh Dear](https://plugins.craftcms.com/ohdear) and [Flare](https://plugins.craftcms.com/craft-flare) plugins in closing that gap.
+3. Publish Spatie's config, and carry your settings over with the [config map](#config-map).
+4. For each 2.x target, add a disk to `config/filesystems.php` and list it in `backup.destination.disks`.
+5. Publish the plugin config, and move your `sanitize` block into `config/craft/backup.php`.
+6. Replace the `craft backup/run` cron job with Laravel's scheduler, and set the queue's `retry_after`. For both, see [Installation](#installation).
+7. Replace your event listeners with Spatie's. For details, see [Events](#events).
+8. If the site has a separate viewer package for Spatie's backups, remove it. Such a package usually registers a second listener for Spatie's events and a `/backups` route, which conflict with the plugin.
+
+The 2.x archives stay where they are. Spatie only lists, cleans, and checks backups in the `<backup.name>` folder of each disk, so it ignores them. Delete them by hand when you no longer need them.
+
+### What's gone
+
+- The `local`, `sftp`, and `fs` target drivers, and the `targets` config. Use Laravel disks.
+- The `.tar.gz` format and the `.tar.gz.enc` encryption. Archives are zip files, encrypted with `backup.password`.
+- The signed JSON webhook and its `X-Craft-Backup-Signature` header. Spatie's webhook channel sends unsigned requests.
+- The test notification links in the utility.
+- Upload throttling.
+- The refusal to back up to public buckets. Keep your disks private.
+- Low disk space notifications.
+- All 2.x events, including the cancellable `EVENT_BEFORE_RUN`.
+- The 2.x console commands.
+
+To open a 2.x `.tar.gz.enc` archive, use the standalone script. It needs only PHP. If you leave out the key, it reads `BACKUP_ENCRYPTION_KEY` from the environment:
+
+```bash
+php vendor/webhubworks/craft-backup/scripts/decrypt.php archive.tar.gz.enc archive.tar.gz "$KEY"
+tar -xzf archive.tar.gz
+```
+
+### Commands map
+
+| 2.x | 3.x |
+|---|---|
+| `craft backup/run` | `artisan backup:run` |
+| `craft backup/run --only-to=<target>` | `artisan backup:run --only-to-disk=<disk>` |
+| `craft backup/list` | `artisan backup:list` |
+| `craft backup/clean` | `artisan backup:clean` |
+| `craft backup/monitor` | `artisan backup:monitor` |
+| `craft backup/sanitize` | `artisan craft:backup:sanitize` |
+| `craft backup/publish-config` | `artisan vendor:publish --provider="Spatie\Backup\BackupServiceProvider"` |
+| `craft backup/decrypt` | `scripts/decrypt.php` |
+
+### Config map
+
+In this table, keys without a file name are in Spatie's `config/backup.php`. The 2.x `BACKUP_*` environment variables are no longer read, except `BACKUP_ARCHIVE_PASSWORD`. Read the others with `env()` in Spatie's config or in `config/filesystems.php`.
+
+| 2.x key | 3.x |
+|---|---|
+| `name` | `backup.name`. Spatie's default is `APP_NAME`. |
+| `source.databases` | `backup.source.databases`, with Laravel connection names |
+| `source.include` | `backup.source.files.include`, with absolute paths |
+| `source.exclude` | `backup.source.files.exclude`, with absolute paths or glob patterns |
+| `source.follow_symlinks` | `backup.source.files.follow_links` |
+| `source.split_db_and_files` | Dropped |
+| `compression.format` | Dropped. Archives are zip files. |
+| `compression.level` | `backup.destination.compression_level` |
+| `compression.password` | `backup.password`, read from `BACKUP_ARCHIVE_PASSWORD` |
+| `encryption` | Dropped |
+| `throttle` | Dropped |
+| `targets` | `backup.destination.disks`, with disks from `config/filesystems.php` |
+| `retention.keep_all_for_days` | `cleanup.default_strategy.keep_all_backups_for_days` |
+| `retention.keep_daily_for_days` | `cleanup.default_strategy.keep_daily_backups_for_days` |
+| `retention.keep_weekly_for_weeks` | `cleanup.default_strategy.keep_weekly_backups_for_weeks` |
+| `retention.keep_monthly_for_months` | `cleanup.default_strategy.keep_monthly_backups_for_months` |
+| `retention.keep_yearly_for_years` | `cleanup.default_strategy.keep_yearly_backups_for_years` |
+| `retention.delete_oldest_backups_when_using_more_megabytes_than` | `cleanup.default_strategy.delete_oldest_backups_when_using_more_megabytes_than` |
+| `logging.channel` | `log_channel` |
+| `logging.level` | Dropped |
+| `notifications.*.on_failure` | `notifications.notifications`, for `BackupHasFailedNotification`, `UnhealthyBackupWasFoundNotification`, and `CleanupHasFailedNotification` |
+| `notifications.*.on_success` | `notifications.notifications`, for `BackupWasSuccessfulNotification` |
+| `notifications.*.on_low_disk_space` | Dropped |
+| `notifications.mail` | `notifications.mail.to`, one recipient list for all events |
+| `notifications.slack` | `notifications.slack`, with the same `webhook_url`, `channel`, `username`, and `icon` keys |
+| `notifications.discord` | `notifications.discord`, with the same `webhook_url`, `username`, and `avatar_url` keys |
+| `notifications.webhook.url` | `notifications.webhook.url`, with Spatie's payload |
+| `notifications.webhook.secret` | Dropped |
+| `monitor_backups[].target` | `monitor_backups[].disks` |
+| `monitor_backups[].youngest_backup_should_be_within_the_last` | `monitor_backups[].health_checks`, with `MaximumAgeInDays` in days |
+| `monitor_backups[].youngest_backup_grace` | Dropped |
+| `monitor_backups[].min_number_of_backups` | Dropped. To check it, write a custom Spatie health check. |
+| `monitor_backups[].warn_when_disk_space_is_lower_than` | Dropped |
+| `date_time_format` | Dropped |
+| `download` | Dropped. Downloads in the utility stop at 500 MB. |
+| `sanitize` | `sanitize` in `config/craft/backup.php` |
+| `sanitize.targets` | Dropped. The copy goes to every backup disk. |
+
+### Events
+
+The plugin fires no events of its own. Listen to Spatie's events from `Spatie\Backup\Events` instead, for example in a service provider's `boot()` method:
+
+| 2.x constant on `BackupRunner` | Spatie event |
+|---|---|
+| `EVENT_BEFORE_RUN` | None. See the following note. |
+| `EVENT_BEFORE_DB_DUMP` | `DumpingDatabase`, with the `DbDumper`. It can't skip the dump. |
+| `EVENT_ARCHIVE_CREATED` | `BackupZipWasCreated`, with `$pathToZip`. `BackupManifestWasCreated` fires before the zip is built. |
+| `EVENT_AFTER_RUN` | `BackupWasSuccessful`, once for each disk, or `BackupHasFailed` |
+| `EVENT_RUN_FAILED` | `BackupHasFailed` |
+| `EVENT_AFTER_CLEANUP` | `CleanupWasSuccessful` |
+| `EVENT_CLEANUP_FAILED` | `CleanupHasFailed` |
+| `EVENT_LOW_DISK_SPACE` | None |
+| `EVENT_REGISTER_TARGET_DRIVERS` | None. Add a Laravel filesystem driver with `Storage::extend()`. |
+
+`backup:monitor` also fires `HealthyBackupWasFound` and `UnhealthyBackupWasFound` for each disk.
+
+To skip backups outside production, which 2.x did with `EVENT_BEFORE_RUN`, set `schedule` to `false` and add `->environments('production')` to your own schedule.
+
+Ping a heartbeat URL after every successful backup:
+
+```php
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
+use Spatie\Backup\Events\BackupWasSuccessful;
+
+Event::listen(function (BackupWasSuccessful $event) {
+    Http::get('https://heartbeat.example.com/ping');
+});
+```
 
 ## Development
 
-The repository ships a ddev project, because the test suite boots Craft. Before you commit to `main` or tag a release, run all checks:
+The tests need MySQL or PostgreSQL and a database user that can create databases. They run `migrate:fresh`, so they use a database of their own, `craft_backup_tests`. The repository ships a ddev project that creates it. Without ddev, set the `DB_*` environment variables from `phpunit.xml` for your server. Before you tag a release, run all checks:
 
 ```bash
 ddev start
@@ -511,9 +359,7 @@ ddev composer install
 ddev composer check
 ```
 
-`composer check` runs the coding standard (ECS), static analysis (PHPStan), and the Pest tests. On the first run, the tests install Craft into the ddev database. The target contract tests run every driver against servers that ddev starts next to the database: an SFTP server, and emulators for Amazon S3, Google Cloud Storage, and Azure Blob Storage. Outside ddev, these tests are skipped.
-
-Before a release, also start the **Checks** workflow by hand on GitHub, under **Actions**. It runs `composer check` on Craft 4 and 5, PHP 8.2 to 8.4, and MySQL and PostgreSQL. It has no push trigger.
+`composer check` runs Pint, Larastan, and the Pest tests.
 
 ## Changelog
 
@@ -525,7 +371,7 @@ For our security policy and how to report a vulnerability, see [SECURITY.md](SEC
 
 ## Credits
 
-- [Spatie](https://spatie.be/) for the inspiration and the Laravel version of this plugin
+- [Spatie](https://spatie.be/) for `laravel-backup`, which this plugin builds on
 - [Marven Thieme](https://github.com/marventhieme)
 
 ## License

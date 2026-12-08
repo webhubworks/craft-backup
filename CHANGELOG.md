@@ -1,5 +1,33 @@
 # Release Notes for Craft Backup
 
+## 3.0.0 - Unreleased
+
+> **Breaking change:** 3.0 is a rewrite for Craft CMS 6 on top of `spatie/laravel-backup`. The config, the commands, the events, and the archive format change. To upgrade from 2.x, follow the upgrade steps in the README.
+
+### Added
+- Support for Craft CMS 6. Requires PHP 8.5.
+- Backups, retention, health checks, and notifications come from `spatie/laravel-backup` 10.5, which installs with the plugin. Backups go to any Laravel disk.
+- The plugin schedules `backup:clean`, `backup:run`, and `backup:monitor` every night. To schedule them yourself, set `schedule` to `false` in `config/craft/backup.php`.
+- File backups leave out Craft's generated files: `public/vendor/craft`, `public/cpresources`, `storage/runtime`, `storage/backups`, and `storage/logs`.
+- The `backup:run`, `backup:download`, and `backup:sanitize` permissions for the actions in the Backups utility.
+
+### Changed
+- The Backups utility replaces Craft's Database Backup utility and takes over its `db-backup` ID, so users with access to Craft's utility keep access. It runs backups and sanitized copies as queue jobs with a timeout of 3600 seconds. Set the queue connection's `retry_after` to more than that, such as `DB_QUEUE_RETRY_AFTER=3700`.
+- The utility downloads backups from every disk, up to 500 MB.
+- Backup settings move to Spatie's `config/backup.php`. The plugin's own settings, `schedule` and `sanitize`, move to `config/craft/backup.php`.
+- `php craft backup/sanitize` becomes `php artisan craft:backup:sanitize`. The other commands are Spatie's: `backup:run`, `backup:list`, `backup:clean`, and `backup:monitor`.
+- Sanitized copies go to every backup disk, under `<backup.name>-sanitized/`, as zip files encrypted with `backup.password` when it's set.
+
+### Removed
+- The `targets` config and the `local`, `sftp`, and `fs` target drivers. Use Laravel disks instead.
+- The `tar.gz` format and the `.tar.gz.enc` encryption. `scripts/decrypt.php` still opens 2.x archives.
+- The signed JSON webhook. Spatie's webhook channel sends unsigned requests.
+- Test notifications, upload throttling, low disk space notifications, and `x_send_file` downloads.
+- The refusal to back up to public buckets and filesystems.
+- All 2.x events. Use Spatie's events instead.
+- The 2.x console commands, including `backup/publish-config` and `backup/decrypt`.
+- The `sanitize.targets` setting.
+
 ## 2.8.0 - 2026-12-03
 
 ### Added
