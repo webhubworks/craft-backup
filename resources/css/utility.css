@@ -1,0 +1,26 @@
+/* Craft's cp-table has a fixed layout and zero-width cells; columns without a cb-col class share the rest. */
+.cb-utility .cp-table :is(th, td) {
+  width: auto;
+}
+
+.cb-utility .cb-col-sm {
+  width: 9rem;
+}
+
+.cb-utility .cb-col-md {
+  width: 14rem;
+}
+
+/* Craft's cp-table cells don't wrap, and its wrapping class is scoped to Vue components. */
+.cb-utility .cb-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cb-utility .cb-sql {
+  margin-top: var(--c-spacing-sm);
+  font-family: var(--c-font-mono);
+  font-size: 0.875em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

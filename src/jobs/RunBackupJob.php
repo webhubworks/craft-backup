@@ -7,6 +7,7 @@ namespace webhubworks\backup\jobs;
 use CraftCms\Cms\Queue\Job;
 use CraftCms\Cms\Support\Facades\I18N;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use webhubworks\backup\exceptions\BackupFailedException;
 use webhubworks\backup\Plugin;
 
@@ -22,11 +23,17 @@ class RunBackupJob extends Job
     // spatie retries on its own (`backup.backup.tries`); a queue retry would start a second full backup.
     public int $tries = 1;
 
+    public const QUEUED = 'backup.run-queued';
+
     public function handle(): void
     {
-        // backup:run catches its own exceptions and fires BackupHasFailed, so only the exit code tells us it failed.
-        if (Artisan::call('backup:run') !== 0) {
-            throw new BackupFailedException(trim(Artisan::output()));
+        try {
+            // backup:run catches its own exceptions and fires BackupHasFailed, so only the exit code tells us it failed.
+            if (Artisan::call('backup:run') !== 0) {
+                throw new BackupFailedException(trim(Artisan::output()));
+            }
+        } finally {
+            Cache::forget(self::QUEUED);
         }
     }
 

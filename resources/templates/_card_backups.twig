@@ -1,0 +1,89 @@
+{% macro row(diskName, backup, sanitized, canDownload, maxBytes) %}
+    {% from 'backup/_macros' import time, badge %}
+    <tr>
+        <td class="cb-wrap">
+            <span class="flex flex-wrap items-center gap-2">
+                <span class="font-mono">{{ backup.name }}</span>
+                {% if sanitized %}
+                    <span title="{{ 'Personal data replaced, secrets removed. Not for restoring production.'|t('backup') }}">{{ badge('blue', 'Sanitized'|t('backup')) }}</span>
+                {% endif %}
+                {% if backup.encrypted is same as(true) %}
+                    <craft-icon name="lock" label="{{ 'Password protected'|t('backup') }}"></craft-icon>
+                {% elseif backup.encrypted is same as(false) %}
+                    <craft-icon name="lock-open" label="{{ 'Not password protected'|t('backup') }}"></craft-icon>
+                {% endif %}
+            </span>
+        </td>
+        <td>{{ backup.size|filesize(1) }}</td>
+        <td>{{ time(backup.modified) }}</td>
+        {% if canDownload %}
+            <td class="text-end">
+                {% if backup.size > maxBytes %}
+                    <span class="text-quiet text-sm" title="{{ 'Downloads here are limited to {limit}. Fetch it from the disk directly.'|t('backup', {limit: maxBytes|filesize(0)}) }}">{{ 'Too large'|t('backup') }}</span>
+                {% else %}
+                    <form method="post" action="{{ cpUrl('backup/download') }}">
+                        {{ csrfInput() }}
+                        <input type="hidden" name="disk" value="{{ diskName }}">
+                        <input type="hidden" name="file" value="{{ backup.name }}">
+                        {% if sanitized %}<input type="hidden" name="sanitized" value="1">{% endif %}
+                        <craft-button type="submit" size="small" icon="download">{{ 'Download'|t('backup') }}</craft-button>
+                    </form>
+                {% endif %}
+            </td>
+        {% endif %}
+    </tr>
+{% endmacro %}
+
+{% set canDownload = can('backup:download') %}
+
+{% if disks is empty %}
+    <p class="text-quiet">{{ 'No backup disks are configured in backup.backup.destination.disks.'|t('backup') }}</p>
+{% else %}
+    <div class="grid gap-6">
+        {% for diskName, disk in disks %}
+            <div>
+                <h3 class="cp-h3 mb-2 flex flex-wrap items-center gap-2">
+                    {{ diskName }}
+                    <code class="cp-code">{{ disk.location }}</code>
+                </h3>
+                {% if disk.backups is empty and disk.sanitized is null %}
+                    <p class="text-quiet">{{ 'No backups found on this disk.'|t('backup') }}</p>
+                {% else %}
+                    <table class="cp-table cp-table--aligned">
+                        <colgroup>
+                            <col>
+                            <col class="cb-col-sm">
+                            <col class="cb-col-md">
+                            {% if canDownload %}<col class="cb-col-sm">{% endif %}
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>{{ 'File'|t('backup') }}</th>
+                                <th>{{ 'Size'|t('backup') }}</th>
+                                <th>{{ 'Created'|t('backup') }}</th>
+                                {% if canDownload %}<th><span class="sr-only">{{ 'Actions'|t('backup') }}</span></th>{% endif %}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for backup in disk.backups %}
+                                {{ _self.row(diskName, backup, false, canDownload, maxBytes) }}
+                            {% endfor %}
+                            {% if disk.sanitized %}
+                                {{ _self.row(diskName, disk.sanitized, true, canDownload, maxBytes) }}
+                            {% endif %}
+                        </tbody>
+                    </table>
+                {% endif %}
+                <p class="flex flex-wrap gap-4 text-quiet text-sm mt-2">
+                    <span>{{ 'Backups: {size}'|t('backup', {size: disk.backupsBytes|filesize(1)}) }}</span>
+                    {% if disk.diskUsage %}
+                        <span>{{ 'Disk: {free} free of {total}'|t('backup', {free: disk.diskUsage.free|filesize(1), total: disk.diskUsage.total|filesize(1)}) }}</span>
+                    {% endif %}
+                    {% if not disk.isLocal %}
+                        <span>{{ 'Password protection is only detected on local disks.'|t('backup') }}</span>
+                    {% endif %}
+                </p>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}

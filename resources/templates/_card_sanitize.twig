@@ -1,0 +1,128 @@
+
+{% macro rule(entry) %}
+    {%- if entry.formatter -%}
+        {{ 'Faker'|t('backup') }} <code class="cp-code">{{ entry.formatter }}</code>
+    {%- elseif entry.description -%}
+        {{ entry.description }}
+    {%- else -%}
+        <span class="text-quiet">{{ 'Custom rule'|t('backup') }}</span>
+    {%- endif -%}
+{% endmacro %}
+
+{% if error %}
+    <craft-callout variant="danger">
+        {{ 'The sanitize config is invalid:'|t('backup') }} <code class="cp-code">{{ error }}</code>
+    </craft-callout>
+{% else %}
+    {% set busy = (status.state ?? null) in ['queued', 'running'] %}
+    <div class="grid gap-6" data-cb-sanitize-state="{{ busy ? status.state }}">
+        <p>
+            {{ 'A database dump with personal data replaced and secrets removed, for developers and staging. It goes to every backup disk: {disks}.'|t('backup', {
+                disks: preview.targets is empty ? 'none'|t('backup') : preview.targets|join(', '),
+            }) }}
+        </p>
+
+        {% if problem %}
+            <craft-callout variant="danger">
+                <div>{{ problem.reason }}</div>
+                {% if problem.fix %}<pre class="cb-sql"><code>{{ problem.fix }}</code></pre>{% endif %}
+            </craft-callout>
+        {% endif %}
+
+        {% for warning in preview.warnings %}
+            <craft-callout variant="warning">{{ warning }}</craft-callout>
+        {% endfor %}
+
+        {% if can('backup:sanitize') %}
+            <div class="flex flex-wrap items-center gap-3">
+                <craft-button type="button" icon="broom" data-cb-sanitize {{ problem or busy ? 'disabled' }} {{ busy ? 'loading' }}>{{ 'Create sanitized copy'|t('backup') }}</craft-button>
+                <span class="text-quiet text-sm" role="status" data-cb-sanitize-status>
+                    {% switch status.state ?? null %}
+                        {% case 'queued' %}{{ 'Queued {time}. The copy shows under “Backups by disk” when it’s ready.'|t('backup', {time: status.at|timestamp}) }}
+                        {% case 'running' %}{{ 'Creating the sanitized copy…'|t('backup') }}
+                        {% case 'finished' %}{{ 'The last sanitized copy finished {time}.'|t('backup', {time: status.at|timestamp}) }}
+                        {% case 'failed' %}{{ 'The last sanitized copy failed {time}: {message}'|t('backup', {time: status.at|timestamp, message: status.message}) }}
+                    {% endswitch %}
+                </span>
+            </div>
+        {% endif %}
+
+        <div>
+            <h3 class="cp-h3 mb-2">{{ 'Rewritten columns'|t('backup') }}</h3>
+            {% set labels = {users: 'Users'|t('backup'), addresses: 'Addresses'|t('backup'), gqltokens: 'GraphQL tokens'|t('backup')} %}
+            <table class="cp-table cp-table--aligned">
+                <colgroup>
+                    <col class="cb-col-sm">
+                    <col class="cb-col-md">
+                    <col>
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th>{{ 'Table'|t('backup') }}</th>
+                        <th>{{ 'Column'|t('backup') }}</th>
+                        <th>{{ 'Replaced with'|t('backup') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if preview.users is not null %}
+                        {% for column, entry in preview.users %}
+                            <tr>
+                                <td>{{ loop.first ? labels.users }}</td>
+                                <td><code class="cp-code">{{ column }}</code></td>
+                                <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                            </tr>
+                        {% endfor %}
+                        <tr>
+                            <td></td>
+                            <td><code class="cp-code">password</code></td>
+                            <td class="cb-wrap">
+                                {% if preview.password is null %}
+                                    <span class="text-quiet">{{ 'Unchanged'|t('backup') }}</span>
+                                {% else %}
+                                    {{ 'Every user gets {password}'|t('backup', {password: '<code class="cp-code">' ~ preview.password|e ~ '</code>'})|raw }}
+                                {% endif %}
+                                <div class="text-quiet text-sm">
+                                    {{ {admins: 'Admins stay unchanged.'|t('backup'), custom: 'Users matching keep_users stay unchanged.'|t('backup')}[preview.keepUsers] ?? 'No user stays unchanged.'|t('backup') }}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endif %}
+                    {% for table, rules in preview.tables %}
+                        {% for column, entry in rules %}
+                            <tr>
+                                <td>{{ loop.first ? (labels[table] ?? table) }}</td>
+                                <td><code class="cp-code">{{ column }}</code></td>
+                                <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                            </tr>
+                        {% endfor %}
+                    {% endfor %}
+                    {% for handle, entry in preview.fields %}
+                        <tr>
+                            <td>{{ loop.first ? 'Custom fields'|t('backup') }}</td>
+                            <td><code class="cp-code">{{ handle }}</code></td>
+                            <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div>
+            <h3 class="cp-h3 mb-2">{{ 'Emptied tables'|t('backup') }}</h3>
+            {% if preview.emptied is empty %}
+                <p class="text-quiet">{{ 'None'|t('backup') }}</p>
+            {% else %}
+                <div class="flex flex-wrap gap-2">
+                    {% for entry in preview.emptied %}
+                        <code class="cp-code" title="{{ entry.tables|join(', ') }}">
+                            {{- entry.pattern }}
+                            {%- if entry.tables != [entry.pattern] %} ({{ '{count, plural, =1{# table} other{# tables}}'|t('backup', {count: entry.tables|length}) }}){% endif -%}
+                        </code>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        </div>
+
+        <p class="text-quiet text-sm">{{ 'Not covered: free text such as rich text content, API keys in plugin settings, and plugin tables without a rule.'|t('backup') }}</p>
+    </div>
+{% endif %}

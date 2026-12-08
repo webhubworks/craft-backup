@@ -1,0 +1,40 @@
+{% if events is empty %}
+    <p class="text-quiet">{{ 'No notifications are configured in backup.notifications.notifications.'|t('backup') }}</p>
+{% else %}
+    <table class="cp-table cp-table--aligned">
+        <colgroup>
+            <col>
+            <col class="cb-col-md">
+        </colgroup>
+        <thead>
+            <tr>
+                <th>{{ 'Event'|t('backup') }}</th>
+                <th>{{ 'Channels'|t('backup') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for event in events %}
+                <tr>
+                    <td class="cb-wrap">
+                        <div>{{ event.label }}</div>
+                        <div class="text-quiet text-xs font-mono">{{ event.class }}</div>
+                    </td>
+                    <td class="cb-wrap">
+                        {% for channel in event.channels %}
+                            <div>
+                                <strong>{{ channel.name }}</strong>
+                                {% if channel.status == 'configured' %}
+                                    {{ channel.target }}
+                                {% elseif channel.status == 'fallback' %}
+                                    <span class="text-quiet">{{ 'Webhook default channel'|t('backup') }}</span>
+                                {% elseif channel.status == 'missing' %}
+                                    <span class="text-red-600">{{ 'No recipient set'|t('backup') }}</span>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endif %}

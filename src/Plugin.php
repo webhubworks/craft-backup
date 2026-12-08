@@ -12,6 +12,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
 use webhubworks\backup\console\SanitizeCommand;
 use webhubworks\backup\listeners\RecordBackupEvents;
+use webhubworks\backup\utilities\BackupUtility;
 
 use function CraftCms\Cms\t;
 
@@ -24,6 +25,10 @@ class Plugin extends BasePlugin
 
     protected array $commands = [
         SanitizeCommand::class,
+    ];
+
+    protected array $utilities = [
+        BackupUtility::class,
     ];
 
     // Craft-generated files that don't belong in a file backup, relative to the project root.
@@ -43,6 +48,9 @@ class Plugin extends BasePlugin
     // Craft registers plugins in an app booted callback, so spatie has merged its config defaults by now and nothing has resolved its scoped Config yet.
     public function register(): void
     {
+        // BackupUtility takes over the db-backup id, and Craft registers plugin utilities before boot() runs.
+        app(UtilityTypes::class)->remove(DbBackup::class);
+
         config(['backup.backup.source.files.exclude' => array_values(array_unique([
             ...config('backup.backup.source.files.exclude', []),
             ...array_map(base_path(...), self::CRAFT_EXCLUDES),
@@ -51,8 +59,6 @@ class Plugin extends BasePlugin
 
     public function boot(): void
     {
-        app(UtilityTypes::class)->remove(DbBackup::class);
-
         Event::subscribe(RecordBackupEvents::class);
     }
 

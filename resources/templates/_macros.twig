@@ -1,0 +1,20 @@
+{% macro time(timestamp) %}
+    {%- if timestamp -%}
+        <time datetime="{{ timestamp|atom }}" title="{{ timestamp|datetime('short') }}">{{ timestamp|timestamp }}</time>
+    {%- else -%}
+        {{ 'Never'|t('backup') }}
+    {%- endif -%}
+{% endmacro %}
+
+{% macro status(variant, label, detail = null) %}
+    {%- set icon = {success: 'circle-check', danger: 'triangle-exclamation', warning: 'circle-exclamation'}[variant] ?? 'circle-minus' -%}
+    <craft-callout class="p-0" appearance="plain" variant="{{ variant }}">
+        <craft-icon name="{{ icon }}" slot="icon"></craft-icon>
+        {{ label }}
+        {%- if detail %} <span class="text-quiet">{{ detail }}</span>{% endif %}
+    </craft-callout>
+{% endmacro %}
+
+{% macro badge(color, label) %}
+    <craft-badge fill="{{ color }}">{{ label }}</craft-badge>
+{% endmacro %}

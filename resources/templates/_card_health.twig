@@ -1,0 +1,79 @@
+{% from 'backup/_macros' import time, badge %}
+
+{% set lastRun = state.lastRun %}
+{% set lastSuccessful = state.lastSuccessfulRun %}
+{% set recorded = destinations|filter(d => d.hasRecord) %}
+{% set unhealthy = recorded|filter(d => not d.isHealthy) %}
+{% set stale = recorded|filter(d => d.isStale) %}
+
+<table class="cp-table cp-table--aligned">
+    <colgroup>
+        <col class="cb-col-md">
+        <col>
+    </colgroup>
+    <tbody>
+        <tr>
+            <th class="light">{{ 'Last run'|t('backup') }}</th>
+            <td>
+                {% if lastRun %}
+                    <span class="flex flex-wrap items-center gap-2">
+                        {{ time(lastRun.at) }}
+                        {{ lastRun.status == 'ok' ? badge('green', 'OK'|t('backup')) : badge('red', 'Failed'|t('backup')) }}
+                    </span>
+                {% else %}
+                    {{ 'No runs recorded yet'|t('backup') }}
+                {% endif %}
+            </td>
+        </tr>
+        {% if lastRun and lastRun.status != 'ok' %}
+            <tr>
+                <th class="light">{{ 'Failure reason'|t('backup') }}</th>
+                <td class="cb-wrap">
+                    {% for error in lastRun.errors %}
+                        <div>{{ error }}</div>
+                    {% else %}
+                        {{ 'Unknown'|t('backup') }}
+                    {% endfor %}
+                </td>
+            </tr>
+        {% endif %}
+        <tr>
+            <th class="light">{{ 'Last successful run'|t('backup') }}</th>
+            <td>{{ time(lastSuccessful.at ?? null) }}</td>
+        </tr>
+        {% for command, label in {'backup:run': 'Backup schedule'|t('backup'), 'backup:monitor': 'Monitor schedule'|t('backup')} %}
+            <tr>
+                <th class="light">{{ label }}</th>
+                <td>
+                    {% for entry in schedule|filter(e => e.command == command) %}
+                        <div class="flex flex-wrap items-center gap-2">
+                            <code class="cp-code">{{ entry.fullCommand }}</code>
+                            <span>{{ entry.human }}</span>
+                            {% if entry.nextRunAt %}
+                                <span class="text-quiet">{{ 'Next run {time}'|t('backup', {time: entry.nextRunAt|datetime('short')}) }}</span>
+                            {% endif %}
+                        </div>
+                    {% else %}
+                        <span class="text-quiet">{{ 'Not scheduled'|t('backup') }}</span>
+                    {% endfor %}
+                </td>
+            </tr>
+        {% endfor %}
+        <tr>
+            <th class="light">{{ 'Monitor'|t('backup') }}</th>
+            <td>
+                {% if not monitorEnabled %}
+                    <span class="text-quiet">{{ 'Not configured'|t('backup') }}</span>
+                {% elseif recorded is empty %}
+                    <span class="text-quiet">{{ 'No data yet. Run or schedule backup:monitor.'|t('backup') }}</span>
+                {% else %}
+                    <span class="flex flex-wrap items-center gap-2">
+                        {{ unhealthy is empty ? badge('green', 'Healthy'|t('backup')) : badge('red', 'Not healthy'|t('backup')) }}
+                        {% if stale is not empty %}{{ badge('amber', 'Stale'|t('backup')) }}{% endif %}
+                        <span class="text-quiet">{{ 'Checked {time}'|t('backup', {time: state.lastMonitor.at|timestamp}) }}</span>
+                    </span>
+                {% endif %}
+            </td>
+        </tr>
+    </tbody>
+</table>
