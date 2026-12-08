@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace webhubworks\backup\services\sanitize;
 
-use Craft;
-use Throwable;
-use webhubworks\backup\models\BackupConfig;
+use Illuminate\Support\Facades\DB;
+
+use function CraftCms\Cms\t;
 
 /**
  * Describes what a sanitized copy would do with the current config and the
@@ -35,24 +37,14 @@ class SanitizePreview
      *     warnings: list<string>,
      * }
      */
-    public function describe(BackupConfig $config): array
+    public function describe(): array
     {
-        $settings = $config->sanitize;
+        $settings = (array) config('craft.backup.sanitize', []);
         $rules = SanitizeRules::fromConfig($settings, $this->schema);
         $projectTables = (array) ($settings['tables'] ?? []);
         $existing = $this->tableNames();
         $descriptions = SanitizeRules::presetDescriptions($this->schema);
         $warnings = [];
-
-        $targets = array_keys($config->targets);
-        $only = $settings['targets'] ?? null;
-        if (is_array($only)) {
-            $unknown = array_diff($only, $targets);
-            if ($unknown !== []) {
-                $warnings[] = Craft::t('backup', 'Targets in sanitize.targets aren’t configured: {names}', ['names' => implode(', ', $unknown)]);
-            }
-            $targets = array_values(array_intersect($targets, $only));
-        }
 
         $emptied = [];
         foreach ($rules->emptyTables as $pattern) {
@@ -60,7 +52,7 @@ class SanitizePreview
             if ($matches !== []) {
                 $emptied[] = ['pattern' => $pattern, 'tables' => $matches];
             } elseif (!in_array($pattern, $rules->optionalTables, true)) {
-                $warnings[] = Craft::t('backup', 'No table matches {pattern} in sanitize.empty_tables.', ['pattern' => $pattern]);
+                $warnings[] = t('No table matches {pattern} in sanitize.empty_tables.', ['pattern' => $pattern], 'backup');
             }
         }
 
@@ -69,20 +61,20 @@ class SanitizePreview
             $columns = in_array($table, $existing, true) ? $this->columnNames($table) : [];
             if ($columns === []) {
                 if (!in_array($table, $rules->optionalTables, true)) {
-                    $warnings[] = Craft::t('backup', 'Table {table} in sanitize.tables doesn’t exist.', ['table' => $table]);
+                    $warnings[] = t('Table {table} in sanitize.tables doesn’t exist.', ['table' => $table], 'backup');
                 }
                 continue;
             }
             $missing = array_diff(array_keys($columnRules), $columns, $rules->optionalColumns[$table] ?? []);
             if ($missing !== []) {
-                $warnings[] = Craft::t('backup', 'Columns in sanitize.tables.{table} don’t exist: {columns}', ['table' => $table, 'columns' => implode(', ', $missing)]);
+                $warnings[] = t('Columns in sanitize.tables.{table} don’t exist: {columns}', ['table' => $table, 'columns' => implode(', ', $missing)], 'backup');
             }
             foreach (array_intersect_key($columnRules, array_flip($columns)) as $column => $rule) {
                 $custom = isset($projectTables[$table][$column]);
                 $description = $custom ? null : ($descriptions[$table][$column] ?? null);
                 $tables[$table][$column] = [
                     'formatter' => is_string($rule) ? $rule : null,
-                    'description' => $description !== null ? Craft::t('backup', $description) : null,
+                    'description' => $description !== null ? t($description, category: 'backup') : null,
                     'custom' => $custom,
                 ];
             }
@@ -95,14 +87,9 @@ class SanitizePreview
         $fields = [];
         $projectFields = (array) ($settings['fields'] ?? []);
         if ($projectFields !== []) {
-            try {
-                $unknown = $this->schema->fieldRulesByUid($projectFields)['unknown'];
-            } catch (Throwable $e) {
-                $warnings[] = $e->getMessage();
-                $unknown = array_keys($projectFields);
-            }
+            $unknown = $this->schema->fieldRulesByUid($projectFields)['unknown'];
             if ($unknown !== []) {
-                $warnings[] = Craft::t('backup', 'Field handles in sanitize.fields aren’t in any field layout: {handles}', ['handles' => implode(', ', $unknown)]);
+                $warnings[] = t('Field handles in sanitize.fields aren’t in any field layout: {handles}', ['handles' => implode(', ', $unknown)], 'backup');
             }
             foreach (array_diff_key($projectFields, array_flip($unknown)) as $handle => $rule) {
                 $fields[$handle] = ['formatter' => is_string($rule) ? $rule : null, 'description' => null, 'custom' => true];
@@ -115,7 +102,8 @@ class SanitizePreview
         }
 
         return [
-            'targets' => $targets,
+            // The copy goes to every backup disk.
+            'targets' => array_values((array) config('backup.backup.destination.disks', [])),
             'users' => $users,
             'password' => array_key_exists('password', $settings) ? $settings['password'] : 'password',
             'keepUsers' => match (true) {
@@ -136,10 +124,11 @@ class SanitizePreview
      */
     private function tableNames(): array
     {
-        $db = Craft::$app->getDb();
-        $prefix = (string) $db->tablePrefix;
+        $schema = DB::connection()->getSchemaBuilder();
+        $prefix = DB::connection()->getTablePrefix();
         $tables = [];
-        foreach ($db->getSchema()->getTableNames() as $name) {
+        // Without a schema, MySQL lists the tables of every database the user can see.
+        foreach ($schema->getTableListing($schema->getCurrentSchemaListing(), false) as $name) {
             if ($prefix === '' || str_starts_with($name, $prefix)) {
                 $tables[] = substr($name, strlen($prefix));
             }
@@ -152,6 +141,6 @@ class SanitizePreview
      */
     private function columnNames(string $table): array
     {
-        return Craft::$app->getDb()->getTableSchema("{{%{$table}}}")?->getColumnNames() ?? [];
+        return DB::connection()->getSchemaBuilder()->getColumnListing($table);
     }
 }

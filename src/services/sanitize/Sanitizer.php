@@ -1,10 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace webhubworks\backup\services\sanitize;
 
 use Faker\Factory;
 use Faker\Generator;
-use webhubworks\backup\services\BackupLogger;
+use Psr\Log\LoggerInterface;
 
 /**
  * Rewrites a scratch database in place: empties tables, replaces column
@@ -15,7 +17,7 @@ class Sanitizer
     private readonly Generator $faker;
 
     public function __construct(
-        private readonly BackupLogger $logger,
+        private readonly LoggerInterface $logger,
         private readonly CraftSchema $schema,
         string $fakerLocale,
     ) {

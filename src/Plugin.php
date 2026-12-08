@@ -10,6 +10,7 @@ use CraftCms\Cms\Utility\Utilities\DbBackup;
 use CraftCms\Cms\Utility\UtilityTypes;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Event;
+use webhubworks\backup\console\SanitizeCommand;
 use webhubworks\backup\listeners\RecordBackupEvents;
 
 use function CraftCms\Cms\t;
@@ -20,6 +21,10 @@ use function CraftCms\Cms\t;
 class Plugin extends BasePlugin
 {
     public const HANDLE = 'backup';
+
+    protected array $commands = [
+        SanitizeCommand::class,
+    ];
 
     // Craft-generated files that don't belong in a file backup, relative to the project root.
     private const array CRAFT_EXCLUDES = [

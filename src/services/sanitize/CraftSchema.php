@@ -1,46 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace webhubworks\backup\services\sanitize;
 
-use Craft;
-use webhubworks\backup\exceptions\BackupFailedException;
+use CraftCms\Cms\Cms;
+use CraftCms\Cms\Support\Facades\Fields;
+use Illuminate\Support\Facades\Hash;
 
 /**
- * Facts about the running Craft install that differ between Craft 4, 5, and 6.
- *
- * shortcut: the Craft 6 branches follow the 6.0.0-beta.1 source and are untested; verify them when the plugin is ported to Craft 6.
+ * Facts about the running Craft install that the sanitize rules depend on.
  */
 class CraftSchema
 {
-    public static function isCraft6(): bool
-    {
-        return class_exists(\CraftCms\Cms\Database\Backups::class);
-    }
-
-    /**
-     * Craft 5 moved custom field content into `elements_sites.content` but
-     * doesn't drop the Craft 4 `content` and `matrixcontent_*` tables on
-     * upgrade. From Craft 5 on they're leftovers; on Craft 4 they're live.
-     */
-    public function hasLegacyContentTables(): bool
-    {
-        return version_compare(Craft::$app->getVersion(), '5.0', '>=');
-    }
-
     public function useEmailAsUsername(): bool
     {
-        if (self::isCraft6()) {
-            return (bool) app(\CraftCms\Cms\Config\GeneralConfig::class)->useEmailAsUsername;
-        }
-        return Craft::$app->getConfig()->getGeneral()->useEmailAsUsername;
+        return Cms::config()->users->useEmailAsUsername;
     }
 
     public function hashPassword(string $password): string
     {
-        if (self::isCraft6()) {
-            return \Illuminate\Support\Facades\Hash::make($password);
-        }
-        return Craft::$app->getSecurity()->hashPassword($password);
+        return Hash::make($password);
     }
 
     /**
@@ -57,17 +37,9 @@ class CraftSchema
             return ['rules' => [], 'unknown' => []];
         }
 
-        if (version_compare(Craft::$app->getVersion(), '5.0', '<')) {
-            throw new BackupFailedException('sanitize.fields needs Craft 5 or later. On Craft 4, custom fields live in the content table; use sanitize.tables for them.');
-        }
-
-        $layouts = self::isCraft6()
-            ? \CraftCms\Cms\Support\Facades\Fields::getAllLayouts()
-            : Craft::$app->getFields()->getAllLayouts();
-
         $rules = [];
         $found = [];
-        foreach ($layouts as $layout) {
+        foreach (Fields::getAllLayouts() as $layout) {
             foreach ($layout->getCustomFieldElements() as $element) {
                 $handle = $element->attribute();
                 if (array_key_exists($handle, $rulesByHandle)) {

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace webhubworks\backup\services\sanitize;
 
 use Closure;
@@ -34,7 +36,7 @@ final class SanitizeRules
     }
 
     /**
-     * @param array<string, mixed> $config The `sanitize` block of the plugin config.
+     * @param array<string, mixed> $config `config('craft.backup.sanitize')`; Craft doesn't merge plugin defaults, so every key is optional.
      */
     public static function fromConfig(array $config, CraftSchema $schema): self
     {
@@ -89,9 +91,9 @@ final class SanitizeRules
     }
 
     /**
-     * Built-in rules for Craft's own tables. Table names differ between Craft
-     * versions, so the list names all of them and the sanitizer skips the
-     * ones a site doesn't have.
+     * Built-in rules for Craft's own tables. Some only exist on sites upgraded
+     * from older Craft versions, so the sanitizer skips the ones a site
+     * doesn't have.
      *
      * TODO: add a `presets` config key with presets for Formie, Freeform, and
      * Commerce. Their schemas differ between plugin versions, so each needs
@@ -146,7 +148,9 @@ final class SanitizeRules
                 'elementactivity',
                 'activityevents',
                 'agent_conversation_messages',
-                ...($schema->hasLegacyContentTables() ? ['content', 'matrixcontent_*'] : []),
+                // Craft 4 content tables that Craft 5 left behind on upgrade; optional, so skipped on fresh installs.
+                'content',
+                'matrixcontent_*',
             ],
             'tables' => [
                 'users' => $users,

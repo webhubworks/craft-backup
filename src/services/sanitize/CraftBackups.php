@@ -1,17 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace webhubworks\backup\services\sanitize;
 
-use Craft;
-use craft\db\Connection;
-use craft\events\BackupEvent;
-use craft\helpers\Db;
+use CraftCms\Cms\Cms;
+use CraftCms\Cms\Database\Backups;
+use Illuminate\Database\Connection;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use ReflectionClassConstant;
+use ReflectionException;
 use Throwable;
 use webhubworks\backup\exceptions\BackupFailedException;
 
+use function CraftCms\Cms\t;
+
 /**
- * Dumps the site database and creates scratch databases, on Craft 4 and 5
- * (Yii connections) and Craft 6 (Laravel connections).
+ * Dumps the site database and creates scratch databases next to it.
  */
 class CraftBackups
 {
@@ -23,25 +31,14 @@ class CraftBackups
      */
     public function dumpSource(string $file, array $ignoreTables): void
     {
-        if (CraftSchema::isCraft6()) {
-            $connection = \Illuminate\Support\Facades\DB::connection();
-            $backups = app(\CraftCms\Cms\Database\Backups::class);
-            $backups->backupTo($file, $connection, ignoreTables: [...self::craft6DefaultIgnoredTables(), ...$ignoreTables]);
-            return;
-        }
-
-        $db = Craft::$app->getDb();
-        $handler = function(BackupEvent $event) use ($ignoreTables) {
-            foreach ($ignoreTables as $table) {
-                $event->ignoreTables[] = "{{%{$table}}}";
-            }
-        };
-        $db->on(Connection::EVENT_BEFORE_CREATE_BACKUP, $handler);
+        // Passing ignoreTables replaces Craft's own list (caches, sessions), so keep it.
+        // shortcut: reads a private constant (6.0.0-beta.3) with a copied fallback; use a public API once Craft exposes one.
         try {
-            $db->backupTo($file);
-        } finally {
-            $db->off(Connection::EVENT_BEFORE_CREATE_BACKUP, $handler);
+            $defaults = (new ReflectionClassConstant(Backups::class, 'DEFAULT_IGNORED_TABLES'))->getValue();
+        } catch (ReflectionException) {
+            $defaults = ['assetindexdata', 'cache', 'imagetransformindex', 'resourcepaths', 'sessions'];
         }
+        app(Backups::class)->backupTo($file, DB::connection(), ignoreTables: array_values(array_unique([...$defaults, ...$ignoreTables])));
 
         if (!is_file($file)) {
             throw new BackupFailedException('Craft DB backup did not produce a file.');
@@ -57,9 +54,15 @@ class CraftBackups
         $this->assertCommandsTargetConnection();
 
         try {
-            return CraftSchema::isCraft6() ? $this->createLaravelScratch($runId) : $this->createYiiScratch($runId);
-        } catch (BackupFailedException $e) {
-            throw $e;
+            $source = DB::connection();
+            $name = self::scratchName($source->getDatabaseName(), $runId);
+            $connectionName = 'craft_backup_scratch_' . $runId;
+
+            $source->statement('CREATE DATABASE ' . $source->getQueryGrammar()->wrap($name));
+            // Without `name`, Laravel names the copy after the key it's registered under.
+            config(["database.connections.{$connectionName}" => [...Arr::except($source->getConfig(), ['name']), 'database' => $name]]);
+
+            return new LaravelScratchDatabase($connectionName, $source, $name);
         } catch (Throwable $e) {
             // The utility's button stays enabled on a cached pass, so make it check again.
             self::forgetProbe();
@@ -72,52 +75,17 @@ class CraftBackups
         }
     }
 
-    private function createYiiScratch(string $runId): ScratchDatabase
-    {
-        $db = Craft::$app->getDb();
-        $source = Db::parseDsn($db->dsn)['dbname'] ?? null;
-        if (!$source) {
-            throw new BackupFailedException('Could not read the database name from the DB connection DSN.');
-        }
-
-        $name = self::scratchName($source, $runId);
-        $db->createCommand('CREATE DATABASE ' . $db->quoteTableName($name))->execute();
-
-        // Cloning resets the PDO instance and schema, so the copy talks to the new database only.
-        $scratch = clone $db;
-        $scratch->dsn = (string) preg_replace('/dbname=[^;]*/', 'dbname=' . $name, $db->dsn);
-        if ((Db::parseDsn($scratch->dsn)['dbname'] ?? null) !== $name) {
-            throw new BackupFailedException('Could not point the scratch connection at the scratch database.');
-        }
-
-        return new YiiScratchDatabase($scratch, $db, $name);
-    }
-
-    private function createLaravelScratch(string $runId): ScratchDatabase
-    {
-        $source = \Illuminate\Support\Facades\DB::connection();
-        $name = self::scratchName($source->getDatabaseName(), $runId);
-        $connectionName = 'craft_backup_scratch_' . $runId;
-
-        $source->statement('CREATE DATABASE ' . $source->getQueryGrammar()->wrap($name));
-        config(["database.connections.{$connectionName}" => [...$source->getConfig(), 'database' => $name]]);
-
-        return new LaravelScratchDatabase($connectionName, $source, $name);
-    }
-
     /**
-     * A custom backupCommand or restoreCommand string with a hardcoded
-     * database name would restore into the live database and dump it
-     * unsanitized. Only commands that use the {database} token follow the
-     * scratch connection.
+     * A custom backup or restore command string with a hardcoded database
+     * name would restore into the live database and dump it unsanitized.
+     * Only commands that use the {database} token follow the scratch
+     * connection.
      */
     private function assertCommandsTargetConnection(): void
     {
-        $general = CraftSchema::isCraft6()
-            ? app(\CraftCms\Cms\Config\GeneralConfig::class)
-            : Craft::$app->getConfig()->getGeneral();
+        $backups = Cms::config()->backups;
 
-        foreach (['backupCommand' => $general->backupCommand, 'restoreCommand' => $general->restoreCommand] as $setting => $command) {
+        foreach (['backupCommand' => $backups->command, 'restoreCommand' => $backups->restoreCommand] as $setting => $command) {
             if (is_string($command) && !str_contains($command, '{database}')) {
                 throw new BackupFailedException("The {$setting} general config setting doesn't use the {database} token, so it can't be pointed at the scratch database. Use {database} in it, or a closure, to create sanitized copies.");
             }
@@ -140,41 +108,35 @@ class CraftBackups
             return ['reason' => $e->getMessage(), 'fix' => null];
         }
 
-        // shortcut: Craft 6 isn't probed, so the button stays enabled there; add a Laravel probe once Craft 6 is supported.
-        if (CraftSchema::isCraft6()) {
-            return null;
-        }
-
-        $db = Craft::$app->getDb();
-        $cache = Craft::$app->getCache();
         $cacheKey = self::probeCacheKey();
-        if ($cache->get($cacheKey)) {
+        if (Cache::get($cacheKey)) {
             return null;
         }
 
-        $source = (string) (Db::parseDsn($db->dsn)['dbname'] ?? '');
-        $name = $db->quoteTableName(self::scratchName($source, 'probe'));
+        $db = DB::connection();
+        $source = $db->getDatabaseName();
+        $name = $db->getQueryGrammar()->wrap(self::scratchName($source, 'probe'));
         try {
-            $db->createCommand("DROP DATABASE IF EXISTS {$name}")->execute();
-            $db->createCommand("CREATE DATABASE {$name}")->execute();
+            $db->statement("DROP DATABASE IF EXISTS {$name}");
+            $db->statement("CREATE DATABASE {$name}");
             // MySQL gives the creator no rights inside the new database, so the restore needs a table to prove them.
             // PostgreSQL makes the creator the owner and can't reach another database from this connection.
-            if (!$db->getIsPgsql()) {
-                $db->createCommand("CREATE TABLE {$name}.`probe` (`id` INT)")->execute();
+            if (!$db->isPgsql()) {
+                $db->statement("CREATE TABLE {$name}.`probe` (`id` INT)");
             }
-            $db->createCommand("DROP DATABASE {$name}")->execute();
-        } catch (Throwable $e) {
+            $db->statement("DROP DATABASE {$name}");
+        } catch (Throwable) {
             try {
-                $db->createCommand("DROP DATABASE IF EXISTS {$name}")->execute();
+                $db->statement("DROP DATABASE IF EXISTS {$name}");
             } catch (Throwable) {
             }
             return [
-                'reason' => Craft::t('backup', 'The database user can’t create the scratch database that sanitized copies need. Ask a database admin to run:'),
-                'fix' => $this->grantStatement($source),
+                'reason' => t('The database user can’t create the scratch database that sanitized copies need. Ask a database admin to run:', category: 'backup'),
+                'fix' => $this->grantStatement($db, $source),
             ];
         }
 
-        $cache->set($cacheKey, true, 86400);
+        Cache::put($cacheKey, true, now()->addDay());
         return null;
     }
 
@@ -183,43 +145,52 @@ class CraftBackups
      */
     public static function forgetProbe(): void
     {
-        if (!CraftSchema::isCraft6()) {
-            Craft::$app->getCache()->delete(self::probeCacheKey());
-        }
+        Cache::forget(self::probeCacheKey());
     }
 
     private static function probeCacheKey(): string
     {
-        $db = Craft::$app->getDb();
-        return 'backup.sanitize-probe.' . md5($db->dsn . '|' . $db->username);
+        $db = DB::connection();
+        return 'backup.sanitize-probe.' . md5(implode('|', [$db->getDriverName(), $db->getConfig('host'), $db->getConfig('port'), $db->getDatabaseName(), $db->getConfig('username')]));
     }
 
-    private function grantStatement(string $source): string
+    private function grantStatement(Connection $db, string $source): string
     {
-        $db = Craft::$app->getDb();
-        if ($db->getIsPgsql()) {
-            return 'ALTER ROLE ' . $db->quoteTableName((string) $db->createCommand('SELECT current_user')->queryScalar()) . ' CREATEDB;';
+        if ($db->isPgsql()) {
+            return 'ALTER ROLE ' . $db->getQueryGrammar()->wrap((string) $db->scalar('SELECT current_user')) . ' CREATEDB;';
         }
 
         // CURRENT_USER() is the account the server matched, `user@host`, which is what GRANT needs.
-        [$user, $host] = explode('@', (string) $db->createCommand('SELECT CURRENT_USER()')->queryScalar(), 2) + [1 => '%'];
+        [$user, $host] = explode('@', (string) $db->scalar('SELECT CURRENT_USER()'), 2) + [1 => '%'];
         // Only databases named like the scratch ones, so the live database's grants stay as they are.
         $pattern = addcslashes(self::scratchName($source, ''), '_%') . '%';
 
         return "GRANT ALL PRIVILEGES ON `{$pattern}`.* TO '{$user}'@'{$host}';";
     }
 
+    /**
+     * Drops scratch databases a killed run left behind. Only call it while holding the run lock.
+     */
+    public function dropStaleScratches(): void
+    {
+        $source = DB::connection();
+        $pattern = '/^' . preg_quote(self::scratchName($source->getDatabaseName(), ''), '/') . '[0-9a-f]{8}$/';
+
+        try {
+            $names = $source->isPgsql()
+                ? array_column($source->select('SELECT datname AS name FROM pg_database'), 'name')
+                : array_map(fn(object $row) => array_values((array) $row)[0], $source->select('SHOW DATABASES'));
+            foreach (preg_grep($pattern, $names) as $name) {
+                $source->statement('DROP DATABASE IF EXISTS ' . $source->getQueryGrammar()->wrap($name));
+            }
+        } catch (Throwable $e) {
+            Log::warning('Could not drop stale sanitize scratch databases: ' . $e->getMessage());
+        }
+    }
+
     public static function scratchName(string $source, string $runId): string
     {
         // MySQL caps database names at 64 characters.
         return substr($source, 0, 40) . '_sanitize_' . $runId;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function craft6DefaultIgnoredTables(): array
-    {
-        return ['assetindexdata', 'cache', 'imagetransformindex', 'resourcepaths', 'sessions'];
     }
 }
