@@ -30,13 +30,13 @@ interface ScratchDatabase
      * Calls $callback with batches of rows ordered by `id`, reading by keyset
      * so updates to the same table during the walk are safe.
      *
-     * @param list<string> $columns
-     * @param callable(list<array<string, mixed>>): void $callback
+     * @param  list<string>  $columns
+     * @param  callable(list<array<string, mixed>>): void  $callback
      */
     public function eachBatch(string $table, array $columns, callable $callback): void;
 
     /**
-     * @param array<string, mixed> $values
+     * @param  array<string, mixed>  $values
      */
     public function updateById(string $table, int $id, array $values): void;
 

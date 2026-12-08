@@ -24,6 +24,7 @@ class SanitizeCommand extends Command
             $result = $copy->run();
         } catch (Throwable $e) {
             $this->components->error($e->getMessage());
+
             return self::FAILURE;
         }
 

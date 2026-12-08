@@ -11,12 +11,11 @@
  * If you omit the key, the script reads it from the BACKUP_ENCRYPTION_KEY
  * env var. Extract the resulting .tar.gz with `tar -xzf`.
  */
-
-const MAGIC = "CBK1";
+const MAGIC = 'CBK1';
 
 function fail(string $message): never
 {
-    fwrite(STDERR, $message . PHP_EOL);
+    fwrite(STDERR, $message.PHP_EOL);
     exit(1);
 }
 
@@ -30,6 +29,7 @@ function readExact($stream, int $length): string
         }
         $buffer .= $chunk;
     }
+
     return $buffer;
 }
 
@@ -37,11 +37,12 @@ function unpackInt($stream, string $format): int
 {
     $width = $format === 'N' ? 4 : 2;
     $unpacked = unpack($format, readExact($stream, $width));
+
     return (int) $unpacked[1];
 }
 
 if ($argc < 3) {
-    fail("Usage: php decrypt.php <input.enc> <output.tar.gz> [base64-key]");
+    fail('Usage: php decrypt.php <input.enc> <output.tar.gz> [base64-key]');
 }
 
 $input = $argv[1];
@@ -88,7 +89,7 @@ try {
     $ivLen = unpackInt($in, 'n');
     $iv = readExact($in, $ivLen);
 
-    $header = MAGIC . pack('n', $cipherLen) . $cipher . pack('n', $ivLen) . $iv;
+    $header = MAGIC.pack('n', $cipherLen).$cipher.pack('n', $ivLen).$iv;
     hash_update($hmac, $header);
 
     while (ftell($in) < $bodyEnd) {
@@ -98,7 +99,7 @@ try {
         }
 
         $ciphertext = readExact($in, $ctLen);
-        hash_update($hmac, pack('N', $ctLen) . $ciphertext);
+        hash_update($hmac, pack('N', $ctLen).$ciphertext);
 
         $plain = openssl_decrypt($ciphertext, $cipher, $encKey, OPENSSL_RAW_DATA, $iv);
         if ($plain === false) {
@@ -106,7 +107,7 @@ try {
         }
 
         fwrite($out, $plain);
-        $iv = substr(hash('sha256', $iv . $ciphertext, true), 0, $ivLen);
+        $iv = substr(hash('sha256', $iv.$ciphertext, true), 0, $ivLen);
     }
 
     $expectedTag = hash_final($hmac, true);
@@ -119,5 +120,5 @@ try {
     fclose($out);
 }
 
-fwrite(STDOUT, "Decrypted to {$output}" . PHP_EOL);
-fwrite(STDOUT, "Extract with: tar -xzf {$output}" . PHP_EOL);
+fwrite(STDOUT, "Decrypted to {$output}".PHP_EOL);
+fwrite(STDOUT, "Extract with: tar -xzf {$output}".PHP_EOL);

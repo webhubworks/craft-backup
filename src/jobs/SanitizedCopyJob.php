@@ -30,10 +30,10 @@ class SanitizedCopyJob extends Job
     {
         SanitizeStatus::running();
 
-        $result = $copy->run(fn(int $percent) => $this->setProgress($percent));
+        $result = $copy->run(fn (int $percent) => $this->setProgress($percent));
 
         if ($result->errors !== []) {
-            throw new BackupFailedException('The sanitized copy reached only some disks. ' . implode('; ', $result->errors));
+            throw new BackupFailedException('The sanitized copy reached only some disks. '.implode('; ', $result->errors));
         }
 
         SanitizeStatus::finished($result);
@@ -45,7 +45,7 @@ class SanitizedCopyJob extends Job
         // A worker that picks the job up again after retry_after fails it while the first run still holds the lock.
         if ($e instanceof MaxAttemptsExceededException) {
             $probe = Cache::lock(SanitizedCopy::LOCK, 1);
-            if (!$probe->get()) {
+            if (! $probe->get()) {
                 return;
             }
             $probe->release();

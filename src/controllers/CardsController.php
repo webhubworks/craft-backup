@@ -72,7 +72,6 @@ readonly class CardsController
             return $this->card('sanitize', ['error' => $e->getMessage()]);
         }
 
-
         return $this->card('sanitize', [
             'error' => null,
             'preview' => $description,

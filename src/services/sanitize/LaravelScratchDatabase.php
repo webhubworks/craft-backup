@@ -21,8 +21,7 @@ class LaravelScratchDatabase implements ScratchDatabase
         private readonly string $connectionName,
         private readonly Connection $source,
         private readonly string $name,
-    ) {
-    }
+    ) {}
 
     private function db(): Connection
     {
@@ -46,7 +45,7 @@ class LaravelScratchDatabase implements ScratchDatabase
     {
         app(Backups::class)->backupTo($file, $this->db(), ignoreTables: []);
 
-        if (!is_file($file)) {
+        if (! is_file($file)) {
             throw new BackupFailedException('Dumping the scratch database did not produce a file.');
         }
     }
@@ -62,12 +61,14 @@ class LaravelScratchDatabase implements ScratchDatabase
                 $tables[] = substr($table, strlen($prefix));
             }
         }
+
         return $tables;
     }
 
     public function columns(string $table): ?array
     {
         $schema = $this->db()->getSchemaBuilder();
+
         return $schema->hasTable($table) ? $schema->getColumnListing($table) : null;
     }
 
@@ -80,7 +81,7 @@ class LaravelScratchDatabase implements ScratchDatabase
     {
         $this->db()->table($table)
             ->select(array_values(array_unique(['id', ...$columns])))
-            ->chunkById(500, fn($rows) => $callback($rows->map(fn($row) => (array) $row)->all()));
+            ->chunkById(500, fn ($rows) => $callback($rows->map(fn ($row) => (array) $row)->all()));
     }
 
     public function updateById(string $table, int $id, array $values): void
@@ -96,7 +97,7 @@ class LaravelScratchDatabase implements ScratchDatabase
         // PostgreSQL refuses to drop a database with open connections.
         DB::purge($this->connectionName);
         config(["database.connections.{$this->connectionName}" => null]);
-        $this->source->statement('DROP DATABASE IF EXISTS ' . $this->source->getQueryGrammar()->wrap($this->name));
+        $this->source->statement('DROP DATABASE IF EXISTS '.$this->source->getQueryGrammar()->wrap($this->name));
         $this->dropped = true;
     }
 }

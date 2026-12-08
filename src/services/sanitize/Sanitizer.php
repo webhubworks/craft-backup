@@ -29,9 +29,10 @@ class Sanitizer
         $existing = $db->tables();
         $emptied = [];
         foreach ($rules->emptyTables as $pattern) {
-            $matches = array_filter($existing, fn(string $table) => fnmatch($pattern, $table));
+            $matches = array_filter($existing, fn (string $table) => fnmatch($pattern, $table));
             if ($matches === []) {
                 $this->warnUnlessOptional($rules, $pattern, "No table matches '{$pattern}' in sanitize.empty_tables; skipped.");
+
                 continue;
             }
             foreach ($matches as $table) {
@@ -49,19 +50,20 @@ class Sanitizer
     }
 
     /**
-     * @param array<string, mixed> $columnRules
+     * @param  array<string, mixed>  $columnRules
      */
     private function sanitizeTable(ScratchDatabase $db, SanitizeRules $rules, string $table, array $columnRules): void
     {
         $existing = $db->columns($table);
         if ($existing === null) {
             $this->warnUnlessOptional($rules, $table, "Table '{$table}' in sanitize.tables doesn't exist; skipped.");
+
             return;
         }
 
         $missing = array_diff(array_keys($columnRules), $existing, $rules->optionalColumns[$table] ?? []);
         if ($missing !== []) {
-            $this->warnUnlessOptional($rules, $table, "Columns in sanitize.tables.{$table} don't exist and were skipped: " . implode(', ', $missing));
+            $this->warnUnlessOptional($rules, $table, "Columns in sanitize.tables.{$table} don't exist and were skipped: ".implode(', ', $missing));
         }
         $columnRules = array_intersect_key($columnRules, array_flip($existing));
         if ($columnRules === []) {
@@ -73,10 +75,11 @@ class Sanitizer
         $changed = 0;
         $kept = 0;
 
-        $db->eachBatch($table, $read, function(array $rows) use ($db, $table, $columnRules, $isUsers, $rules, &$changed, &$kept) {
+        $db->eachBatch($table, $read, function (array $rows) use ($db, $table, $columnRules, $isUsers, $rules, &$changed, &$kept) {
             foreach ($rows as $row) {
                 if ($isUsers && $rules->keepUsers !== null && ($rules->keepUsers)($row)) {
                     $kept++;
+
                     continue;
                 }
                 $values = SanitizeRules::applyToRow($columnRules, $row, $this->faker);
@@ -94,17 +97,17 @@ class Sanitizer
     {
         $resolved = $this->schema->fieldRulesByUid($rules->fields);
         if ($resolved['unknown'] !== []) {
-            $this->logger->warning('Field handles in sanitize.fields aren\'t in any field layout and were skipped: ' . implode(', ', $resolved['unknown']));
+            $this->logger->warning('Field handles in sanitize.fields aren\'t in any field layout and were skipped: '.implode(', ', $resolved['unknown']));
         }
         if ($resolved['rules'] === []) {
             return;
         }
 
         $changed = 0;
-        $db->eachBatch('elements_sites', ['content'], function(array $rows) use ($db, $resolved, &$changed) {
+        $db->eachBatch('elements_sites', ['content'], function (array $rows) use ($db, $resolved, &$changed) {
             foreach ($rows as $row) {
                 $content = is_string($row['content']) ? json_decode($row['content'], true) : null;
-                if (!is_array($content)) {
+                if (! is_array($content)) {
                     continue;
                 }
                 $new = SanitizeRules::applyToContent($content, $resolved['rules'], $this->faker);
@@ -120,7 +123,7 @@ class Sanitizer
 
     private function warnUnlessOptional(SanitizeRules $rules, string $table, string $message): void
     {
-        if (!in_array($table, $rules->optionalTables, true)) {
+        if (! in_array($table, $rules->optionalTables, true)) {
             $this->logger->warning($message);
         }
     }

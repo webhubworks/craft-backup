@@ -19,11 +19,11 @@ use InvalidArgumentException;
 final class SanitizeRules
 {
     /**
-     * @param list<string> $emptyTables Unprefixed table names or glob patterns ('freeform_submissions_*') whose rows are deleted.
-     * @param array<string, array<string, string|Closure>> $tables Unprefixed table name => column => rule.
-     * @param array<string, string|Closure> $fields Custom field handle => rule.
-     * @param list<string> $optionalTables Tables that only the preset names; skipped silently when missing.
-     * @param array<string, list<string>> $optionalColumns Preset columns per table; skipped silently when missing.
+     * @param  list<string>  $emptyTables  Unprefixed table names or glob patterns ('freeform_submissions_*') whose rows are deleted.
+     * @param  array<string, array<string, string|Closure>>  $tables  Unprefixed table name => column => rule.
+     * @param  array<string, string|Closure>  $fields  Custom field handle => rule.
+     * @param  list<string>  $optionalTables  Tables that only the preset names; skipped silently when missing.
+     * @param  array<string, list<string>>  $optionalColumns  Preset columns per table; skipped silently when missing.
      */
     public function __construct(
         public readonly array $emptyTables,
@@ -32,16 +32,15 @@ final class SanitizeRules
         public readonly ?Closure $keepUsers,
         public readonly array $optionalTables,
         public readonly array $optionalColumns = [],
-    ) {
-    }
+    ) {}
 
     /**
-     * @param array<string, mixed> $config `config('craft.backup.sanitize')`; Craft doesn't merge plugin defaults, so every key is optional.
+     * @param  array<string, mixed>  $config  `config('craft.backup.sanitize')`; Craft doesn't merge plugin defaults, so every key is optional.
      */
     public static function fromConfig(array $config, CraftSchema $schema): self
     {
         $password = array_key_exists('password', $config) ? $config['password'] : 'password';
-        if ($password !== null && !is_string($password)) {
+        if ($password !== null && ! is_string($password)) {
             throw new InvalidArgumentException('sanitize.password must be a string or null.');
         }
         $preset = self::craftPreset($schema, $password);
@@ -51,7 +50,7 @@ final class SanitizeRules
         $fields = (array) ($config['fields'] ?? []);
 
         foreach ($userTables as $table => $columns) {
-            if (!is_string($table) || !is_array($columns)) {
+            if (! is_string($table) || ! is_array($columns)) {
                 throw new InvalidArgumentException("sanitize.tables must map table names to column rules, e.g. ['commerce_orders' => ['email' => 'safeEmail']].");
             }
             foreach ($columns as $column => $rule) {
@@ -62,8 +61,8 @@ final class SanitizeRules
             self::assertRule($rule, "sanitize.fields.{$handle}");
         }
 
-        $keepUsers = array_key_exists('keep_users', $config) ? $config['keep_users'] : fn(array $user) => (bool) ($user['admin'] ?? false);
-        if ($keepUsers !== null && !$keepUsers instanceof Closure) {
+        $keepUsers = array_key_exists('keep_users', $config) ? $config['keep_users'] : fn (array $user) => (bool) ($user['admin'] ?? false);
+        if ($keepUsers !== null && ! $keepUsers instanceof Closure) {
             throw new InvalidArgumentException('sanitize.keep_users must be a closure or null.');
         }
 
@@ -103,22 +102,22 @@ final class SanitizeRules
      */
     public static function craftPreset(CraftSchema $schema, ?string $password): array
     {
-        $fullName = fn(Generator $faker, $value, array $row) => trim(($row['firstName'] ?? '') . ' ' . ($row['lastName'] ?? '')) ?: $faker->name();
+        $fullName = fn (Generator $faker, $value, array $row) => trim(($row['firstName'] ?? '').' '.($row['lastName'] ?? '')) ?: $faker->name();
 
         $users = [
-            'email' => fn(Generator $faker) => $faker->unique()->safeEmail(),
-            'username' => fn(Generator $faker, $value, array $row) => $schema->useEmailAsUsername() ? $row['email'] : $faker->unique()->userName(),
+            'email' => fn (Generator $faker) => $faker->unique()->safeEmail(),
+            'username' => fn (Generator $faker, $value, array $row) => $schema->useEmailAsUsername() ? $row['email'] : $faker->unique()->userName(),
             'firstName' => 'firstName',
             'lastName' => 'lastName',
             'fullName' => $fullName,
             'unverifiedEmail' => 'safeEmail',
-            'lastLoginAttemptIp' => fn() => null,
-            'rememberToken' => fn() => null,
+            'lastLoginAttemptIp' => fn () => null,
+            'rememberToken' => fn () => null,
         ];
 
         if ($password !== null) {
             $hash = null;
-            $users['password'] = function() use (&$hash, $password, $schema) {
+            $users['password'] = function () use (&$hash, $password, $schema) {
                 return $hash ??= $schema->hashPassword($password);
             };
         }
@@ -159,18 +158,18 @@ final class SanitizeRules
                     'lastName' => 'lastName',
                     'fullName' => $fullName,
                     'organization' => 'company',
-                    'organizationTaxId' => fn() => null,
+                    'organizationTaxId' => fn () => null,
                     'addressLine1' => 'streetAddress',
-                    'addressLine2' => fn() => null,
-                    'addressLine3' => fn() => null,
+                    'addressLine2' => fn () => null,
+                    'addressLine3' => fn () => null,
                     'postalCode' => 'postcode',
-                    'sortingCode' => fn() => null,
-                    'latitude' => fn() => null,
-                    'longitude' => fn() => null,
+                    'sortingCode' => fn () => null,
+                    'latitude' => fn () => null,
+                    'longitude' => fn () => null,
                 ],
                 // Keeps the public schema's token, so the public GraphQL API still works in the copy.
                 'gqltokens' => [
-                    'accessToken' => fn(Generator $faker, $value) => $value === '__PUBLIC__' ? $value : bin2hex(random_bytes(16)),
+                    'accessToken' => fn (Generator $faker, $value) => $value === '__PUBLIC__' ? $value : bin2hex(random_bytes(16)),
                 ],
             ],
         ];
@@ -215,19 +214,20 @@ final class SanitizeRules
      * Later rules see the values earlier rules produced, so a username rule
      * can copy the new email.
      *
-     * @param array<string, string|Closure> $rules
-     * @param array<string, mixed> $row
+     * @param  array<string, string|Closure>  $rules
+     * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
     public static function applyToRow(array $rules, array $row, Generator $faker): array
     {
         $changes = [];
         foreach ($rules as $column => $rule) {
-            if (!array_key_exists($column, $row) || $row[$column] === null || $row[$column] === '') {
+            if (! array_key_exists($column, $row) || $row[$column] === null || $row[$column] === '') {
                 continue;
             }
             $row[$column] = $changes[$column] = self::applyRule($rule, $row[$column], $row, $faker);
         }
+
         return $changes;
     }
 
@@ -235,8 +235,8 @@ final class SanitizeRules
      * Applies field rules to an `elements_sites.content` array, keyed by
      * layout element UID. Returns null when nothing changed.
      *
-     * @param array<string, mixed> $content
-     * @param array<string, string|Closure> $rulesByUid
+     * @param  array<string, mixed>  $content
+     * @param  array<string, string|Closure>  $rulesByUid
      * @return array<string, mixed>|null
      */
     public static function applyToContent(array $content, array $rulesByUid, Generator $faker): ?array
@@ -248,12 +248,13 @@ final class SanitizeRules
                 continue;
             }
             // A formatter returns a string, which would break fields that store arrays (Table, Link, ...).
-            if (is_string($rule) && !is_scalar($value)) {
+            if (is_string($rule) && ! is_scalar($value)) {
                 continue;
             }
             $content[$uid] = self::applyRule($rule, $value, $content, $faker);
             $changed = true;
         }
+
         return $changed ? $content : null;
     }
 
@@ -264,7 +265,7 @@ final class SanitizeRules
 
     private static function assertRule(mixed $rule, string $path): void
     {
-        if (!is_string($rule) && !$rule instanceof Closure) {
+        if (! is_string($rule) && ! $rule instanceof Closure) {
             throw new InvalidArgumentException("{$path} must be a Faker formatter name or a closure.");
         }
     }

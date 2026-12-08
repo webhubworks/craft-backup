@@ -17,7 +17,7 @@ final class SanitizeStatus
 
     /**
      * @return array{state: 'queued'|'running'|'finished'|'failed', at: int, file?: string, size?: int, message?: string}|null
-     *     `at` is the Unix time of the change; `file` and `size` come with `finished`, `message` with `failed`.
+     *                                                                                                                         `at` is the Unix time of the change; `file` and `size` come with `finished`, `message` with `failed`.
      */
     public static function get(): ?array
     {
@@ -45,7 +45,7 @@ final class SanitizeStatus
     }
 
     /**
-     * @param array<string, mixed> $status
+     * @param  array<string, mixed>  $status
      */
     private static function put(array $status): void
     {

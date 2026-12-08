@@ -28,18 +28,18 @@ class SanitizedCopy
         private readonly LoggerInterface $logger,
         private readonly CraftSchema $schema,
         private readonly CraftBackups $backups,
-    ) {
-    }
+    ) {}
 
     /**
-     * @param (callable(int): void)|null $onProgress Called with a percentage after each step.
+     * @param  (callable(int): void)|null  $onProgress  Called with a percentage after each step.
+     *
      * @throws BackupFailedException When no disk received the copy, or another run holds the lock.
      */
     public function run(?callable $onProgress = null): SanitizedCopyResult
     {
         // Each run deletes older copies, so a second run at the same time could delete this one's zip.
         $lock = Cache::lock(self::LOCK, 3600);
-        if (!$lock->get()) {
+        if (! $lock->get()) {
             throw new BackupFailedException('Another sanitized copy is being created. Try again when it has finished.');
         }
 
@@ -53,7 +53,7 @@ class SanitizedCopy
     private function runLocked(?callable $onProgress): SanitizedCopyResult
     {
         $runId = bin2hex(random_bytes(4));
-        $progress = $onProgress ?? fn(int $percent) => null;
+        $progress = $onProgress ?? fn (int $percent) => null;
         $settings = (array) config('craft.backup.sanitize', []);
         $rules = SanitizeRules::fromConfig($settings, $this->schema);
 
@@ -62,7 +62,7 @@ class SanitizedCopy
             throw new BackupFailedException('No disk is configured in backup.backup.destination.disks.');
         }
 
-        $path = config('backup.backup.name') . '-sanitized/' . now()->format('Y-m-d-H-i-s') . '.zip';
+        $path = config('backup.backup.name').'-sanitized/'.now()->format('Y-m-d-H-i-s').'.zip';
         $tempRoot = rtrim((string) (config('backup.backup.temporary_directory') ?: storage_path('app/backup-temp')), '/');
         $tempDir = "{$tempRoot}/sanitize-{$runId}";
 
@@ -78,7 +78,7 @@ class SanitizedCopy
         try {
             $sourceDump = "{$tempDir}/source.sql";
             // mysqldump and pg_dump don't take patterns, so those tables are emptied in the scratch copy only.
-            $this->backups->dumpSource($sourceDump, array_values(array_filter($rules->emptyTables, fn(string $table) => !str_contains($table, '*'))));
+            $this->backups->dumpSource($sourceDump, array_values(array_filter($rules->emptyTables, fn (string $table) => ! str_contains($table, '*'))));
             $progress(20);
 
             $scratch = $this->backups->createScratch($runId);
@@ -106,8 +106,8 @@ class SanitizedCopy
                     $this->write($disk, $path, $zip);
                     $statuses[$disk] = 'ok';
                 } catch (Throwable $e) {
-                    $statuses[$disk] = 'failed: ' . $e->getMessage();
-                    $errors[] = "disk {$disk}: " . $e->getMessage();
+                    $statuses[$disk] = 'failed: '.$e->getMessage();
+                    $errors[] = "disk {$disk}: ".$e->getMessage();
                     $this->logger->error("Writing the sanitized copy to disk {$disk} failed", ['run' => $runId, 'error' => $e->getMessage()]);
                 }
             }
@@ -117,13 +117,13 @@ class SanitizedCopy
             throw $e;
         } finally {
             // Also removes the unsanitized source dump when the run failed before deleting it.
-            if (!File::deleteDirectory($tempDir)) {
+            if (! File::deleteDirectory($tempDir)) {
                 $this->logger->critical("Could not delete {$tempDir}; it may hold an unsanitized dump. Delete it by hand.", ['run' => $runId]);
             }
         }
 
-        if (!in_array('ok', $statuses, true)) {
-            throw new BackupFailedException('No disk received the sanitized copy. ' . implode('; ', $errors));
+        if (! in_array('ok', $statuses, true)) {
+            throw new BackupFailedException('No disk received the sanitized copy. '.implode('; ', $errors));
         }
 
         $this->logger->info('Sanitized copy finished', ['run' => $runId, 'path' => $path, 'disks' => $statuses]);
@@ -134,8 +134,8 @@ class SanitizedCopy
 
     private function zip(string $sql, string $zip): void
     {
-        $archive = new ZipArchive();
-        if ($archive->open($zip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true || !$archive->addFile($sql, 'db-sanitized.sql')) {
+        $archive = new ZipArchive;
+        if ($archive->open($zip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true || ! $archive->addFile($sql, 'db-sanitized.sql')) {
             throw new BackupFailedException('Could not create the zip archive for the sanitized copy.');
         }
         // Same password as spatie's backups, so the copy is no easier to open than they are.
@@ -143,7 +143,7 @@ class SanitizedCopy
         if (is_string($password) && $password !== '') {
             $archive->setEncryptionName('db-sanitized.sql', ZipArchive::EM_AES_256, $password);
         }
-        if (!$archive->close()) {
+        if (! $archive->close()) {
             throw new BackupFailedException('Could not write the zip archive for the sanitized copy.');
         }
     }

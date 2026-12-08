@@ -41,9 +41,7 @@ class Plugin extends BasePlugin
     ];
 
     // Craft passes config/craft/backup.php in as settings; the plugin reads it via config('craft.backup') and has no settings model, so skip the warning.
-    public function setSettings(array $settings): void
-    {
-    }
+    public function setSettings(array $settings): void {}
 
     // Craft registers plugins in an app booted callback, so spatie has merged its config defaults by now and nothing has resolved its scoped Config yet.
     public function register(): void

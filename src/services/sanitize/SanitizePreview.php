@@ -20,8 +20,7 @@ class SanitizePreview
 {
     public function __construct(
         private readonly CraftSchema $schema,
-    ) {
-    }
+    ) {}
 
     /**
      * @return array{
@@ -47,10 +46,10 @@ class SanitizePreview
 
         $emptied = [];
         foreach ($rules->emptyTables as $pattern) {
-            $matches = array_values(array_filter($existing, fn(string $table) => fnmatch($pattern, $table)));
+            $matches = array_values(array_filter($existing, fn (string $table) => fnmatch($pattern, $table)));
             if ($matches !== []) {
                 $emptied[] = ['pattern' => $pattern, 'tables' => $matches];
-            } elseif (!in_array($pattern, $rules->optionalTables, true)) {
+            } elseif (! in_array($pattern, $rules->optionalTables, true)) {
                 $warnings[] = t('No table matches {pattern} in sanitize.empty_tables.', ['pattern' => $pattern], 'backup');
             }
         }
@@ -59,9 +58,10 @@ class SanitizePreview
         foreach ($rules->tables as $table => $columnRules) {
             $columns = in_array($table, $existing, true) ? $this->columnNames($table) : [];
             if ($columns === []) {
-                if (!in_array($table, $rules->optionalTables, true)) {
+                if (! in_array($table, $rules->optionalTables, true)) {
                     $warnings[] = t('Table {table} in sanitize.tables doesn’t exist.', ['table' => $table], 'backup');
                 }
+
                 continue;
             }
             $missing = array_diff(array_keys($columnRules), $columns, $rules->optionalColumns[$table] ?? []);
@@ -101,14 +101,14 @@ class SanitizePreview
             'users' => $users,
             'password' => array_key_exists('password', $settings) ? $settings['password'] : 'password',
             'keepUsers' => match (true) {
-                !array_key_exists('keep_users', $settings) => 'admins',
+                ! array_key_exists('keep_users', $settings) => 'admins',
                 $settings['keep_users'] === null => 'none',
                 default => 'custom',
             },
             'tables' => $tables,
             'fields' => $fields,
             'emptied' => $emptied,
-            'emptiedCount' => array_sum(array_map(fn(array $entry) => count($entry['tables']), $emptied)),
+            'emptiedCount' => array_sum(array_map(fn (array $entry) => count($entry['tables']), $emptied)),
             'warnings' => $warnings,
         ];
     }
@@ -127,6 +127,7 @@ class SanitizePreview
                 $tables[] = substr($name, strlen($prefix));
             }
         }
+
         return $tables;
     }
 

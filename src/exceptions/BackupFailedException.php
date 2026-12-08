@@ -6,6 +6,4 @@ namespace webhubworks\backup\exceptions;
 
 use RuntimeException;
 
-class BackupFailedException extends RuntimeException
-{
-}
+class BackupFailedException extends RuntimeException {}

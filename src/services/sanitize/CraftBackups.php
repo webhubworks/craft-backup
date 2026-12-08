@@ -27,7 +27,7 @@ class CraftBackups
      * Dumps the default connection. Rows of $ignoreTables are left out; their
      * structure stays, so the scratch copy has every table.
      *
-     * @param list<string> $ignoreTables Unprefixed table names.
+     * @param  list<string>  $ignoreTables  Unprefixed table names.
      */
     public function dumpSource(string $file, array $ignoreTables): void
     {
@@ -40,7 +40,7 @@ class CraftBackups
         }
         app(Backups::class)->backupTo($file, DB::connection(), ignoreTables: array_values(array_unique([...$defaults, ...$ignoreTables])));
 
-        if (!is_file($file)) {
+        if (! is_file($file)) {
             throw new BackupFailedException('Craft DB backup did not produce a file.');
         }
     }
@@ -56,9 +56,9 @@ class CraftBackups
         try {
             $source = DB::connection();
             $name = self::scratchName($source->getDatabaseName(), $runId);
-            $connectionName = 'craft_backup_scratch_' . $runId;
+            $connectionName = 'craft_backup_scratch_'.$runId;
 
-            $source->statement('CREATE DATABASE ' . $source->getQueryGrammar()->wrap($name));
+            $source->statement('CREATE DATABASE '.$source->getQueryGrammar()->wrap($name));
             // Without `name`, Laravel names the copy after the key it's registered under.
             config(["database.connections.{$connectionName}" => [...Arr::except($source->getConfig(), ['name']), 'database' => $name]]);
 
@@ -68,7 +68,7 @@ class CraftBackups
             self::forgetProbe();
             throw new BackupFailedException(
                 'Could not create the scratch database for the sanitized copy. The database user needs the CREATE DATABASE and DROP DATABASE privileges. '
-                . 'Error: ' . $e->getMessage(),
+                .'Error: '.$e->getMessage(),
                 0,
                 $e,
             );
@@ -86,7 +86,7 @@ class CraftBackups
         $backups = Cms::config()->backups;
 
         foreach (['backupCommand' => $backups->command, 'restoreCommand' => $backups->restoreCommand] as $setting => $command) {
-            if (is_string($command) && !str_contains($command, '{database}')) {
+            if (is_string($command) && ! str_contains($command, '{database}')) {
                 throw new BackupFailedException("The {$setting} general config setting doesn't use the {database} token, so it can't be pointed at the scratch database. Use {database} in it, or a closure, to create sanitized copies.");
             }
         }
@@ -121,7 +121,7 @@ class CraftBackups
             $db->statement("CREATE DATABASE {$name}");
             // MySQL gives the creator no rights inside the new database, so the restore needs a table to prove them.
             // PostgreSQL makes the creator the owner and can't reach another database from this connection.
-            if (!$db->isPgsql()) {
+            if (! $db->isPgsql()) {
                 $db->statement("CREATE TABLE {$name}.`probe` (`id` INT)");
             }
             $db->statement("DROP DATABASE {$name}");
@@ -130,6 +130,7 @@ class CraftBackups
                 $db->statement("DROP DATABASE IF EXISTS {$name}");
             } catch (Throwable) {
             }
+
             return [
                 'reason' => t('The database user can’t create the scratch database that sanitized copies need. Ask a database admin to run:', category: 'backup'),
                 'fix' => $this->grantStatement($db, $source),
@@ -137,6 +138,7 @@ class CraftBackups
         }
 
         Cache::put($cacheKey, true, now()->addDay());
+
         return null;
     }
 
@@ -151,19 +153,20 @@ class CraftBackups
     private static function probeCacheKey(): string
     {
         $db = DB::connection();
-        return 'backup.sanitize-probe.' . md5(implode('|', [$db->getDriverName(), $db->getConfig('host'), $db->getConfig('port'), $db->getDatabaseName(), $db->getConfig('username')]));
+
+        return 'backup.sanitize-probe.'.md5(implode('|', [$db->getDriverName(), $db->getConfig('host'), $db->getConfig('port'), $db->getDatabaseName(), $db->getConfig('username')]));
     }
 
     private function grantStatement(Connection $db, string $source): string
     {
         if ($db->isPgsql()) {
-            return 'ALTER ROLE ' . $db->getQueryGrammar()->wrap((string) $db->scalar('SELECT current_user')) . ' CREATEDB;';
+            return 'ALTER ROLE '.$db->getQueryGrammar()->wrap((string) $db->scalar('SELECT current_user')).' CREATEDB;';
         }
 
         // CURRENT_USER() is the account the server matched, `user@host`, which is what GRANT needs.
         [$user, $host] = explode('@', (string) $db->scalar('SELECT CURRENT_USER()'), 2) + [1 => '%'];
         // Only databases named like the scratch ones, so the live database's grants stay as they are.
-        $pattern = addcslashes(self::scratchName($source, ''), '_%') . '%';
+        $pattern = addcslashes(self::scratchName($source, ''), '_%').'%';
 
         return "GRANT ALL PRIVILEGES ON `{$pattern}`.* TO '{$user}'@'{$host}';";
     }
@@ -174,23 +177,23 @@ class CraftBackups
     public function dropStaleScratches(): void
     {
         $source = DB::connection();
-        $pattern = '/^' . preg_quote(self::scratchName($source->getDatabaseName(), ''), '/') . '[0-9a-f]{8}$/';
+        $pattern = '/^'.preg_quote(self::scratchName($source->getDatabaseName(), ''), '/').'[0-9a-f]{8}$/';
 
         try {
             $names = $source->isPgsql()
                 ? array_column($source->select('SELECT datname AS name FROM pg_database'), 'name')
-                : array_map(fn(object $row) => array_values((array) $row)[0], $source->select('SHOW DATABASES'));
+                : array_map(fn (object $row) => array_values((array) $row)[0], $source->select('SHOW DATABASES'));
             foreach (preg_grep($pattern, $names) as $name) {
-                $source->statement('DROP DATABASE IF EXISTS ' . $source->getQueryGrammar()->wrap($name));
+                $source->statement('DROP DATABASE IF EXISTS '.$source->getQueryGrammar()->wrap($name));
             }
         } catch (Throwable $e) {
-            Log::warning('Could not drop stale sanitize scratch databases: ' . $e->getMessage());
+            Log::warning('Could not drop stale sanitize scratch databases: '.$e->getMessage());
         }
     }
 
     public static function scratchName(string $source, string $runId): string
     {
         // MySQL caps database names at 64 characters.
-        return substr($source, 0, 40) . '_sanitize_' . $runId;
+        return substr($source, 0, 40).'_sanitize_'.$runId;
     }
 }

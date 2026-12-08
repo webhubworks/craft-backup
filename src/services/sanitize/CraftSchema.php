@@ -28,7 +28,7 @@ class CraftSchema
      * `elements_sites.content`. One handle can map to many UIDs: the same field
      * in several layouts, or another field that a layout gives this handle.
      *
-     * @param array<string, mixed> $rulesByHandle
+     * @param  array<string, mixed>  $rulesByHandle
      * @return array{rules: array<string, mixed>, unknown: list<string>}
      */
     public function fieldRulesByUid(array $rulesByHandle): array
