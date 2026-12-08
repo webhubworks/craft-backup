@@ -44,6 +44,20 @@
         "documentationUrl": "https://github.com/webhubworks/craft-backup",
         "class": "webhubworks\\backup\\Plugin"
     },
+    "scripts": {
+        "test": [
+            "Composer\\Config::disableProcessTimeout",
+            "pest"
+        ],
+        "check-cs": "pint --test",
+        "fix-cs": "pint",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "check": [
+            "@check-cs",
+            "@phpstan",
+            "@test"
+        ]
+    },
     "config": {
         "sort-packages": true,
         "allow-plugins": {

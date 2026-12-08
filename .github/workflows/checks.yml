@@ -1,8 +1,9 @@
-# Runs `composer check` (ECS, PHPStan, Pest) across Craft 4 and 5, PHP versions, and MySQL and
-# PostgreSQL. Start it by hand under Actions > Checks > Run workflow before a release. It has no
-# push trigger on purpose: failed runs email whoever pushed.
+# Runs `composer check` (Pint, Larastan, Pest) on Craft 6 with MySQL and PostgreSQL. Start it by hand
+# under Actions > Checks > Run workflow before a release. It has no push trigger on purpose: failed runs
+# email whoever pushed.
 #
-# The SFTP and bucket contract tests skip here, because their emulators only run in ddev.
+# The tests connect as root, because the sanitized copy tests create and drop scratch databases next to
+# the test database. The MySQL-only grant check skips on PostgreSQL.
 
 name: Checks
 
@@ -11,46 +12,40 @@ on:
 
 jobs:
   checks:
-    name: Craft ${{ matrix.craft }}, PHP ${{ matrix.php }}, ${{ matrix.db }}
+    name: Craft 6, PHP ${{ matrix.php }}, ${{ matrix.db }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        craft: ['5']
-        php: ['8.2', '8.3', '8.4']
+        php: ['8.5']
         db: [mysql, pgsql]
-        include:
-          # Pest 3 needs PHP 8.2, so Craft 4 runs on 8.2 only.
-          - { craft: '4', php: '8.2', db: mysql }
-          - { craft: '4', php: '8.2', db: pgsql }
 
     services:
       mysql:
         image: mysql:8.0
-        # Same users as ddev: tests/Unit/ScratchProbeTest.php grants and revokes through root.
         env:
           MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: db
-          MYSQL_USER: db
-          MYSQL_PASSWORD: db
+          MYSQL_DATABASE: craft_backup_tests
         ports: ['3306:3306']
         options: --health-cmd="mysqladmin ping -proot" --health-interval=5s --health-timeout=5s --health-retries=20
       postgres:
-        image: postgres:15
+        # Same major version as the runner's pg_dump, which refuses newer servers.
+        image: postgres:16
         env:
-          POSTGRES_USER: db
-          POSTGRES_PASSWORD: db
-          POSTGRES_DB: db
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: root
+          POSTGRES_DB: craft_backup_tests
         ports: ['5432:5432']
         options: --health-cmd=pg_isready --health-interval=5s --health-timeout=5s --health-retries=20
 
+    # Read by phpunit.xml, whose defaults fit ddev.
     env:
-      CRAFT_DB_DRIVER: ${{ matrix.db }}
-      CRAFT_DB_SERVER: 127.0.0.1
-      CRAFT_DB_PORT: ${{ matrix.db == 'mysql' && '3306' || '5432' }}
-      CRAFT_DB_DATABASE: db
-      CRAFT_DB_USER: db
-      CRAFT_DB_PASSWORD: db
+      DB_CONNECTION: ${{ matrix.db }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: ${{ matrix.db == 'mysql' && '3306' || '5432' }}
+      DB_DATABASE: craft_backup_tests
+      DB_USERNAME: root
+      DB_PASSWORD: root
 
     steps:
       - uses: actions/checkout@v4
@@ -61,10 +56,6 @@ jobs:
           extensions: bcmath, gd, intl, mbstring, pdo_mysql, pdo_pgsql, zip
           coverage: none
 
-      - name: Install dependencies for Craft ${{ matrix.craft }}
-        # Composer blocks Craft 4.18, whose svg-sanitize pin has security advisories. Test installs only.
-        env:
-          COMPOSER_NO_SECURITY_BLOCKING: 1
-        run: composer update --no-interaction --no-progress --prefer-dist --with-all-dependencies --with "craftcms/cms:^${{ matrix.craft }}"
+      - run: composer update --no-interaction --no-progress --prefer-dist
 
       - run: composer check

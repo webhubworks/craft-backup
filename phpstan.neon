@@ -1,0 +1,11 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    # shortcut: level 5, level 6 only needs array value types on BackupStateStore and SanitizeRules::applyRule(); raise it once they have them.
+    level: 5
+    paths:
+        - src
+    # The ported viewer code guards against host apps that bind other types than the docblocks promise.
+    treatPhpDocTypesAsCertain: false

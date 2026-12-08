@@ -1,0 +1,7 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Method webhubworks\\backup\\services\\BackupStateStore\:\:resolveLocation\(\) should return array\{Illuminate\\Filesystem\\FilesystemAdapter, string\} but returns array\{Illuminate\\Contracts\\Filesystem\\Filesystem, ''craft\-backup\-state…''\}\.$#'
+			identifier: return.type
+			count: 1
+			path: src/services/BackupStateStore.php

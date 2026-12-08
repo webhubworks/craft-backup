@@ -1,21 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 use Faker\Factory;
 use Faker\Generator;
 use webhubworks\backup\services\sanitize\CraftSchema;
 use webhubworks\backup\services\sanitize\SanitizeRules;
 
-function fakeSchema(bool $emailAsUsername = false, bool $legacyContent = true): CraftSchema
+function fakeSchema(bool $emailAsUsername = false): CraftSchema
 {
-    return new class($emailAsUsername, $legacyContent) extends CraftSchema {
-        public function __construct(private readonly bool $emailAsUsername, private readonly bool $legacyContent)
-        {
-        }
-
-        public function hasLegacyContentTables(): bool
-        {
-            return $this->legacyContent;
-        }
+    return new class($emailAsUsername) extends CraftSchema
+    {
+        public function __construct(private readonly bool $emailAsUsername) {}
 
         public function useEmailAsUsername(): bool
         {
@@ -29,7 +25,7 @@ function fakeSchema(bool $emailAsUsername = false, bool $legacyContent = true): 
     };
 }
 
-it('keeps admins by default and nobody when keep_users is null', function() {
+it('keeps admins by default and nobody when keep_users is null', function () {
     $rules = SanitizeRules::fromConfig([], fakeSchema());
 
     expect(($rules->keepUsers)(['admin' => 1]))->toBeTrue()
@@ -37,7 +33,7 @@ it('keeps admins by default and nobody when keep_users is null', function() {
         ->and(SanitizeRules::fromConfig(['keep_users' => null], fakeSchema())->keepUsers)->toBeNull();
 });
 
-it('merges project rules over the preset and only marks preset-only tables optional', function() {
+it('merges project rules over the preset and only marks preset-only tables optional', function () {
     $rules = SanitizeRules::fromConfig([
         'empty_tables' => ['formie_submissions', 'sessions'],
         'tables' => [
@@ -57,16 +53,16 @@ it('merges project rules over the preset and only marks preset-only tables optio
         ->and($rules->optionalColumns['users'])->not->toContain('firstName');
 });
 
-it('rejects rules that are neither a formatter nor a closure', function() {
+it('rejects rules that are neither a formatter nor a closure', function () {
     SanitizeRules::fromConfig(['fields' => ['phone' => 123]], fakeSchema());
 })->throws(InvalidArgumentException::class, 'sanitize.fields.phone');
 
-it('sanitizes a user row: new email, username from email, hashed password, empty values untouched', function() {
+it('sanitizes a user row: new email, username from email, hashed password, empty values untouched', function () {
     $rules = SanitizeRules::fromConfig([], fakeSchema(emailAsUsername: true));
     $row = [
         'id' => 7,
-        'email' => 'jane@client.de',
-        'username' => 'jane@client.de',
+        'email' => 'jane.doe@example.com',
+        'username' => 'jane.doe@example.com',
         'firstName' => 'Jane',
         'lastName' => null,
         'fullName' => 'Jane',
@@ -76,7 +72,7 @@ it('sanitizes a user row: new email, username from email, hashed password, empty
 
     $changes = SanitizeRules::applyToRow($rules->tables['users'], $row, Factory::create());
 
-    expect($changes['email'])->not->toBe('jane@client.de')
+    expect($changes['email'])->not->toBe('jane.doe@example.com')
         ->and($changes['email'])->toMatch('/@example\.(com|org|net)$/')
         ->and($changes['username'])->toBe($changes['email'])
         ->and($changes['password'])->toBe('hashed:password')
@@ -86,13 +82,13 @@ it('sanitizes a user row: new email, username from email, hashed password, empty
         ->and($changes)->not->toHaveKey('id');
 });
 
-it('leaves passwords alone when password is null', function() {
+it('leaves passwords alone when password is null', function () {
     $rules = SanitizeRules::fromConfig(['password' => null], fakeSchema());
 
     expect($rules->tables['users'])->not->toHaveKey('password');
 });
 
-it('replaces custom field values by layout element UID and skips non-scalar values for formatters', function() {
+it('replaces custom field values by layout element UID and skips non-scalar values for formatters', function () {
     $content = [
         'uid-phone' => '+49 151 1234567',
         'uid-table' => [['col1' => 'Jane']],
@@ -104,7 +100,7 @@ it('replaces custom field values by layout element UID and skips non-scalar valu
     $new = SanitizeRules::applyToContent($content, [
         'uid-phone' => 'phoneNumber',
         'uid-table' => 'name',
-        'uid-notes' => fn(Generator $faker, $value) => 'redacted',
+        'uid-notes' => fn (Generator $faker, $value) => 'redacted',
         'uid-empty' => 'word',
     ], Factory::create());
 
@@ -116,7 +112,7 @@ it('replaces custom field values by layout element UID and skips non-scalar valu
         ->and(SanitizeRules::applyToContent(['other' => 'x'], ['uid-phone' => 'phoneNumber'], Factory::create()))->toBeNull();
 });
 
-it('keeps the public GraphQL token', function() {
+it('keeps the public GraphQL token', function () {
     $rules = SanitizeRules::fromConfig([], fakeSchema());
     $faker = Factory::create();
 
@@ -124,12 +120,14 @@ it('keeps the public GraphQL token', function() {
         ->and(SanitizeRules::applyToRow($rules->tables['gqltokens'], ['accessToken' => 'secret'], $faker)['accessToken'])->not->toBe('secret');
 });
 
-it('empties the legacy content tables only where they are leftovers', function() {
-    expect(SanitizeRules::fromConfig([], fakeSchema(legacyContent: true))->emptyTables)->toContain('content', 'matrixcontent_*')
-        ->and(SanitizeRules::fromConfig([], fakeSchema(legacyContent: false))->emptyTables)->not->toContain('content');
+it('empties the leftover Craft 4 content tables, but only where they exist', function () {
+    $rules = SanitizeRules::fromConfig([], fakeSchema());
+
+    expect($rules->emptyTables)->toContain('content', 'matrixcontent_*')
+        ->and($rules->optionalTables)->toContain('content', 'matrixcontent_*');
 });
 
-it('describes every built-in closure rule for the Backups utility', function() {
+it('describes every built-in closure rule for the Backups utility', function () {
     $schema = fakeSchema();
     $descriptions = SanitizeRules::presetDescriptions($schema);
 

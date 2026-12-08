@@ -12,9 +12,17 @@
         </testsuite>
     </testsuites>
     <php>
-        <!-- No CRAFT_DB_* here: craft-pest copies these over real environment variables. ddev sets
-             them in .ddev/config.yaml, and CI sets them in .github/workflows/checks.yml. -->
-        <env name="CRAFT_SECURITY_KEY" value="craft-backup-tests-only"/>
+        <!-- The tests run migrate:fresh, so they get their own database, never the playground's `db`.
+             The defaults fit ddev; real environment variables win, which is how CI sets its own.
+             Root, because the sanitized copy tests create and drop scratch databases next to it.
+             Create it once in ddev: mysql -uroot -proot -h db -e "CREATE DATABASE craft_backup_tests" -->
+        <env name="DB_CONNECTION" value="mysql"/>
+        <env name="DB_HOST" value="db"/>
+        <env name="DB_PORT" value="3306"/>
+        <env name="DB_DATABASE" value="craft_backup_tests"/>
+        <env name="DB_USERNAME" value="root"/>
+        <env name="DB_PASSWORD" value="root"/>
+        <env name="CACHE_STORE" value="array"/>
     </php>
     <source>
         <include>
