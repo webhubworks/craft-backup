@@ -15,16 +15,18 @@
     data-cb-request-error="{{ 'The request failed.'|t('backup') }}">
     {% for card, title in cards %}
         <section data-cb-card="{{ card }}" data-cb-url="{{ cpUrl('backup/cards/' ~ card) }}">
-            <div class="flex flex-wrap items-center gap-3 mb-3">
-                <h2 class="cp-h2">{{ title }}</h2>
-                {% if card == 'health' and can('backup:run') %}
-                    <craft-button type="button" size="small" icon="play" data-cb-run>{{ 'Run backup'|t('backup') }}</craft-button>
-                    <span class="text-quiet text-sm" role="status" data-cb-run-status></span>
-                {% endif %}
-            </div>
-            <div data-cb-body aria-busy="true">
-                <p class="flex items-center gap-2 text-quiet"><craft-spinner></craft-spinner>{{ 'Loading…'|t('backup') }}</p>
-            </div>
+            <craft-pane>
+                <div class="flex flex-wrap items-center gap-3 mb-3">
+                    <h2 class="cp-h2">{{ title }}</h2>
+                    {% if card == 'health' and can('backup:run') %}
+                        <craft-button type="button" size="small" icon="play" data-cb-run>{{ 'Run backup'|t('backup') }}</craft-button>
+                        <span class="text-quiet text-sm" role="status" data-cb-run-status></span>
+                    {% endif %}
+                </div>
+                <div data-cb-body aria-busy="true">
+                    <p class="flex items-center gap-2 text-quiet"><craft-spinner></craft-spinner>{{ 'Loading…'|t('backup') }}</p>
+                </div>
+            </craft-pane>
         </section>
     {% endfor %}
 </div>

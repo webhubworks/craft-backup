@@ -43,7 +43,7 @@
     const body = root.querySelector(`[data-cb-card="${name}"] [data-cb-body]`);
     body.setAttribute('aria-busy', 'true');
     try {
-      body.innerHTML = await request(body.parentElement.dataset.cbUrl, 'GET', 'text/html');
+      body.innerHTML = await request(body.closest('[data-cb-card]').dataset.cbUrl, 'GET', 'text/html');
     } catch (error) {
       const callout = document.createElement('craft-callout');
       callout.setAttribute('variant', 'danger');
