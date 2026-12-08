@@ -6,6 +6,7 @@ namespace webhubworks\backup\jobs;
 
 use CraftCms\Cms\Queue\Job;
 use Illuminate\Queue\MaxAttemptsExceededException;
+use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
 use webhubworks\backup\exceptions\BackupFailedException;
@@ -42,8 +43,12 @@ class SanitizedCopyJob extends Job
     // Laravel calls this for exceptions and timeouts alike, so the utility never waits on a dead run.
     public function failed(?Throwable $e): void
     {
-        // A worker that picks the job up again after retry_after fails it while the first run still holds the lock.
-        if ($e instanceof MaxAttemptsExceededException) {
+        // Any other failure already left run()'s finally, which released the lock.
+        if ($e instanceof TimeoutExceededException) {
+            // The worker kills this run before its finally runs; the next run cleans up its leftovers.
+            Cache::lock(SanitizedCopy::LOCK)->forceRelease();
+        } elseif ($e instanceof MaxAttemptsExceededException) {
+            // A worker that picks the job up again after retry_after fails it while the first run still holds the lock.
             $probe = Cache::lock(SanitizedCopy::LOCK, 1);
             if (! $probe->get()) {
                 return;

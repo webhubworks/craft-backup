@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace webhubworks\backup\services\sanitize;
 
+use Closure;
 use CraftCms\Cms\Cms;
 use CraftCms\Cms\Database\Backups;
+use CraftCms\Cms\Database\Exceptions\CommandFailedException;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -38,10 +40,30 @@ class CraftBackups
         } catch (ReflectionException) {
             $defaults = ['assetindexdata', 'cache', 'imagetransformindex', 'resourcepaths', 'sessions'];
         }
-        app(Backups::class)->backupTo($file, DB::connection(), ignoreTables: array_values(array_unique([...$defaults, ...$ignoreTables])));
+        // Plain SQL whatever backups.commandFormat says: restore() reads the scratch copy back with psql, which takes nothing else.
+        self::runCommand('Dumping the site database', fn () => app(Backups::class)->backupTo($file, DB::connection(), backupFormat: 'plain', ignoreTables: array_values(array_unique([...$defaults, ...$ignoreTables]))));
 
         if (! is_file($file)) {
             throw new BackupFailedException('Craft DB backup did not produce a file.');
+        }
+    }
+
+    /**
+     * Runs a Craft backup or restore. Craft's CommandFailedException message
+     * holds the whole shell command, which a custom command can fill with the
+     * database password, so only the exit code and error output go on.
+     *
+     * @param  Closure(): void  $command
+     *
+     * @throws BackupFailedException
+     */
+    public static function runCommand(string $operation, Closure $command): void
+    {
+        try {
+            $command();
+        } catch (CommandFailedException $e) {
+            // Not chained: loggers print every message in the chain.
+            throw new BackupFailedException("{$operation} failed with exit code {$e->exitCode}".($e->error !== null ? ": {$e->error}" : '.'));
         }
     }
 
@@ -79,13 +101,16 @@ class CraftBackups
      * A custom backup or restore command string with a hardcoded database
      * name would restore into the live database and dump it unsanitized.
      * Only commands that use the {database} token follow the scratch
-     * connection.
+     * connection. A disabled (false) command can't run at all.
      */
     private function assertCommandsTargetConnection(): void
     {
         $backups = Cms::config()->backups;
 
         foreach (['backupCommand' => $backups->command, 'restoreCommand' => $backups->restoreCommand] as $setting => $command) {
+            if ($command === false) {
+                throw new BackupFailedException("The {$setting} general config setting is disabled, so sanitized copies can't run.");
+            }
             if (is_string($command) && ! str_contains($command, '{database}')) {
                 throw new BackupFailedException("The {$setting} general config setting doesn't use the {database} token, so it can't be pointed at the scratch database. Use {database} in it, or a closure, to create sanitized copies.");
             }

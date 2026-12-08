@@ -20,6 +20,7 @@ Version 3 is for Craft CMS 6. For Craft 4 and 5, use version 2.
 - PHP 8.5 or later
 - The PHP `zip` extension
 - The dump tool for your database on the `PATH`: `mysqldump` for MySQL and MariaDB, `pg_dump` for PostgreSQL
+- For sanitized copies, also the database client on the `PATH`: `mysql` for MySQL and MariaDB, `psql` for PostgreSQL
 - Laravel's scheduler and a queue worker
 
 The plugin installs `spatie/laravel-backup` 10.5 or later as a dependency.
@@ -73,13 +74,11 @@ An archive holds your database and, by default, your `.env`. The plugin doesn't 
 
 ### What gets backed up
 
-Spatie's defaults back up the default database connection and the project folder, `base_path()`, without `vendor`, `node_modules`, and `storage/framework`. The plugin adds Craft's generated files to `backup.source.files.exclude` at runtime, so you don't need to list them:
+Spatie's defaults back up the default database connection and the project folder, `base_path()`, without `vendor`, `node_modules`, and `storage/framework`. The plugin adds these folders to `backup.source.files.exclude` at runtime, so you don't need to list them:
 
-- `public/vendor/craft`
-- `public/cpresources`
-- `storage/runtime`
-- `storage/backups`
-- `storage/logs`
+- Craft's generated files: `vendor/craft` and `cpresources` in the web root, `public_path()`, and `runtime`, `backups`, and `logs` in `storage_path()`
+- Spatie's temporary directory, `backup.temporary_directory` or `storage/app/backup-temp`, where sanitized copies are built
+- The `<backup name>-sanitized` folder of sanitized copies on every destination disk with the `local` driver
 
 ### Plugin config
 
@@ -163,13 +162,13 @@ When it opens, the Backups utility checks the privileges by creating and droppin
 php artisan cache:clear
 ```
 
-If you set Craft's `backupCommand` or `restoreCommand`, both need the `{database}` token, so the plugin can point them at the scratch database.
+If you set Craft's `backupCommand` or `restoreCommand`, both need the `{database}` token, so the plugin can point them at the scratch database. Sanitized copies can't run when either is `false`.
 
 ### What's sanitized without any config
 
 - **Users:** email, unverified email, username, first, last, and full name, the last login IP, the remember token, and the password. Every sanitized user gets the password from `sanitize.password`, `password` by default, so you can log in as anyone on staging. To keep the original password hashes, set it to `null`. Admins stay as they are; to change that, set `sanitize.keep_users`.
 - **Addresses:** names, organization, tax ID, street lines, postal code, sorting code, and coordinates.
-- **Emptied tables:** the search index, sessions, caches, the queue, tokens, two-factor authentication, SSO identities, OAuth tokens, and element activity. Also the Craft 4 `content` and `matrixcontent_*` tables, if an earlier upgrade left them behind.
+- **Emptied tables:** the search index, sessions, caches, the queue, tokens, two-factor authentication, SSO identities, OAuth tokens and device codes, AI agent conversations, and element activity. Also the Craft 4 `content` and `matrixcontent_*` tables, if an earlier upgrade left them behind.
 - **GraphQL tokens:** replaced, except the public schema's token.
 
 ### Your own rules

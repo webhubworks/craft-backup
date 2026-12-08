@@ -144,8 +144,10 @@ final class SanitizeRules
                 'oauth_access_tokens',
                 'oauth_auth_codes',
                 'oauth_refresh_tokens',
+                'oauth_device_codes',
                 'elementactivity',
                 'activityevents',
+                'agent_conversations',
                 'agent_conversation_messages',
                 // Craft 4 content tables that Craft 5 left behind on upgrade; optional, so skipped on fresh installs.
                 'content',

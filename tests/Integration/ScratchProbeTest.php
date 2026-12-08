@@ -13,6 +13,12 @@ it('reports a backup or restore command without the database token', function (s
         ->and((new CraftBackups)->scratchProblem()['reason'])->toContain($setting);
 })->with([['command', 'backupCommand'], ['restoreCommand', 'restoreCommand']]);
 
+it('reports a disabled backup or restore command', function (string $property, string $setting) {
+    Cms::config()->backups->{$property} = false;
+
+    expect((new CraftBackups)->scratchProblem())->toBe(['reason' => "The {$setting} general config setting is disabled, so sanitized copies can't run.", 'fix' => null]);
+})->with([['command', 'backupCommand'], ['restoreCommand', 'restoreCommand']]);
+
 describe('without the privileges', function () {
     // A user with rights on the test database only, as on most hosting. Root grants and revokes.
     beforeEach(function () {

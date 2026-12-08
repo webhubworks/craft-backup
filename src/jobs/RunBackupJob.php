@@ -25,14 +25,26 @@ class RunBackupJob extends Job
 
     public const QUEUED = 'backup.run-queued';
 
+    // Also the scheduled backup:run's mutex name: spatie empties one temp directory at the start of every run, so two runs at once break each other.
+    public const LOCK = 'backup.run';
+
     public function handle(): void
     {
+        // The job can't outlive its timeout, and a killed worker never reaches finally, so neither should the lock.
+        $lock = Cache::lock(self::LOCK, $this->timeout);
+
         try {
+            if (! $lock->get()) {
+                throw new BackupFailedException('A backup is already running.');
+            }
+
             // backup:run catches its own exceptions and fires BackupHasFailed, so only the exit code tells us it failed.
             if (Artisan::call('backup:run') !== 0) {
                 throw new BackupFailedException(trim(Artisan::output()));
             }
         } finally {
+            // Only frees the lock if this job got it.
+            $lock->release();
             Cache::forget(self::QUEUED);
         }
     }

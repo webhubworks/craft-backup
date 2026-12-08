@@ -38,12 +38,14 @@ class LaravelScratchDatabase implements ScratchDatabase
             throw new BackupFailedException("Refusing to restore into '{$current}': expected the scratch database '{$this->name}'.");
         }
 
-        app(Backups::class)->restore($file, $this->db());
+        // No restoreFormat: Craft then pipes the plain dump through psql or mysql.
+        CraftBackups::runCommand('Restoring into the scratch database', fn () => app(Backups::class)->restore($file, $this->db()));
     }
 
     public function dump(string $file): void
     {
-        app(Backups::class)->backupTo($file, $this->db(), ignoreTables: []);
+        // Plain SQL whatever backups.commandFormat says, so the copy loads with psql or mysql.
+        CraftBackups::runCommand('Dumping the scratch database', fn () => app(Backups::class)->backupTo($file, $this->db(), backupFormat: 'plain', ignoreTables: []));
 
         if (! is_file($file)) {
             throw new BackupFailedException('Dumping the scratch database did not produce a file.');

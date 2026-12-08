@@ -15,6 +15,9 @@ final class SanitizeStatus
 {
     private const string CACHE_KEY = 'backup.sanitize-status';
 
+    // A bit above SanitizedCopyJob's timeout, so a cleared or lost job can't block the button for good.
+    private const int PENDING_TTL = 3700;
+
     /**
      * @return array{state: 'queued'|'running'|'finished'|'failed', at: int, file?: string, size?: int, message?: string}|null
      *                                                                                                                         `at` is the Unix time of the change; `file` and `size` come with `finished`, `message` with `failed`.
@@ -26,12 +29,12 @@ final class SanitizeStatus
 
     public static function queued(): void
     {
-        self::put(['state' => 'queued']);
+        self::put(['state' => 'queued'], self::PENDING_TTL);
     }
 
     public static function running(): void
     {
-        self::put(['state' => 'running']);
+        self::put(['state' => 'running'], self::PENDING_TTL);
     }
 
     public static function finished(SanitizedCopyResult $result): void
@@ -46,9 +49,10 @@ final class SanitizeStatus
 
     /**
      * @param  array<string, mixed>  $status
+     * @param  int|null  $ttl  Seconds; null keeps it until the next change.
      */
-    private static function put(array $status): void
+    private static function put(array $status, ?int $ttl = null): void
     {
-        Cache::forever(self::CACHE_KEY, [...$status, 'at' => now()->getTimestamp()]);
+        Cache::put(self::CACHE_KEY, [...$status, 'at' => now()->getTimestamp()], $ttl);
     }
 }

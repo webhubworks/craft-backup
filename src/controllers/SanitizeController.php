@@ -6,6 +6,7 @@ namespace webhubworks\backup\controllers;
 
 use CraftCms\Cms\Utility\Utilities;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Cache;
 use webhubworks\backup\jobs\SanitizedCopyJob;
 use webhubworks\backup\Plugin;
 use webhubworks\backup\services\sanitize\SanitizeStatus;
@@ -32,14 +33,23 @@ readonly class SanitizeController
 
     public function store(): JsonResponse
     {
-        if (in_array(SanitizeStatus::get()['state'] ?? null, ['queued', 'running'], true)) {
+        // Two requests at once would both see no pending copy and queue two jobs.
+        $dispatched = Cache::lock('backup.sanitize-dispatch', 10)->get(function () {
+            if (in_array(SanitizeStatus::get()['state'] ?? null, ['queued', 'running'], true)) {
+                return false;
+            }
+
+            SanitizeStatus::queued();
+            SanitizedCopyJob::dispatch();
+
+            return true;
+        });
+
+        if (! $dispatched) {
             return response()->json([
                 'message' => t('A sanitized copy is already being created.', category: Plugin::HANDLE),
             ], 409);
         }
-
-        SanitizeStatus::queued();
-        SanitizedCopyJob::dispatch();
 
         return $this->show();
     }

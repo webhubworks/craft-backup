@@ -15,12 +15,27 @@ it('installs', function () {
 
 it('adds the Craft excludes to the file backup', function () {
     expect(config('backup.backup.source.files.exclude'))->toContain(
-        base_path('public/vendor/craft'),
-        base_path('public/cpresources'),
-        base_path('storage/runtime'),
-        base_path('storage/backups'),
-        base_path('storage/logs'),
+        public_path('vendor/craft'),
+        public_path('cpresources'),
+        storage_path('runtime'),
+        storage_path('backups'),
+        storage_path('logs'),
     );
+});
+
+it('excludes the temporary directory and sanitized copies on local disks', function () {
+    config([
+        'backup.backup.name' => 'site',
+        'backup.backup.temporary_directory' => null,
+        'backup.backup.destination.disks' => ['local-backups', 'cloud-backups'],
+        'filesystems.disks.local-backups' => ['driver' => 'local', 'root' => '/srv/backups/'],
+        'filesystems.disks.cloud-backups' => ['driver' => 's3', 'root' => '/cloud'],
+    ]);
+    app(Plugins::class)->getPlugin('backup')->register();
+
+    expect(config('backup.backup.source.files.exclude'))
+        ->toContain(storage_path('app/backup-temp'), '/srv/backups/site-sanitized')
+        ->not->toContain('/cloud/site-sanitized');
 });
 
 it('schedules clean, run, and monitor', function () {

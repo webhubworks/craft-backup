@@ -24,6 +24,9 @@ class SanitizedCopy
 {
     public const LOCK = 'backup.sanitize-run';
 
+    // A CLI run has no timeout, so the lock must outlast the slowest dump and restore; a dead queue run frees it in SanitizedCopyJob::failed().
+    public const LOCK_TTL = 6 * 3600;
+
     public function __construct(
         private readonly LoggerInterface $logger,
         private readonly CraftSchema $schema,
@@ -38,7 +41,7 @@ class SanitizedCopy
     public function run(?callable $onProgress = null): SanitizedCopyResult
     {
         // Each run deletes older copies, so a second run at the same time could delete this one's zip.
-        $lock = Cache::lock(self::LOCK, 3600);
+        $lock = Cache::lock(self::LOCK, self::LOCK_TTL);
         if (! $lock->get()) {
             throw new BackupFailedException('Another sanitized copy is being created. Try again when it has finished.');
         }
