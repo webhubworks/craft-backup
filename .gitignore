@@ -6,5 +6,6 @@
 /node_modules
 /vendor
 /composer.lock
-/config/
+/config/*
+!/config/backup.php
 /storage/
