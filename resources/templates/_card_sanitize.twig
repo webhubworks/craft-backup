@@ -1,3 +1,4 @@
+{% from 'backup/_macros' import disclosure %}
 
 {% macro rule(entry) %}
     {%- if entry.formatter -%}
@@ -15,8 +16,8 @@
     </craft-callout>
 {% else %}
     {% set busy = (status.state ?? null) in ['queued', 'running'] %}
-    <div class="grid gap-6" data-cb-sanitize-state="{{ busy ? status.state }}">
-        <p>
+    <div class="cb-stack" data-cb-sanitize-state="{{ busy ? status.state }}">
+        <p class="cb-measure">
             {{ 'A database dump with personal data replaced and secrets removed, for developers and staging. It goes to every backup disk: {disks}.'|t('backup', {
                 disks: preview.targets is empty ? 'none'|t('backup') : preview.targets|join(', '),
             }) }}
@@ -47,6 +48,11 @@
             </div>
         {% endif %}
 
+        {% set columnCount = (preview.users is not null ? preview.users|length + 1 : 0)
+            + preview.tables|reduce((sum, rules) => sum + rules|length, 0)
+            + preview.fields|length %}
+        {% set content %}
+        <div class="cb-stack cb-stack--loose">
         <div>
             <h3 class="cp-h3 mb-2">{{ 'Rewritten columns'|t('backup') }}</h3>
             {% set labels = {users: 'Users'|t('backup'), addresses: 'Addresses'|t('backup'), gqltokens: 'GraphQL tokens'|t('backup')} %}
@@ -124,5 +130,13 @@
         </div>
 
         <p class="text-quiet text-sm">{{ 'Not covered: free text such as rich text content, API keys in plugin settings, and plugin tables without a rule.'|t('backup') }}</p>
+        </div>
+        {% endset %}
+        {{ disclosure(
+            null,
+            'What gets replaced'|t('backup'),
+            '{columns, plural, =1{# column rewritten} other{# columns rewritten}}, {tables, plural, =1{# table emptied} other{# tables emptied}}'|t('backup', {columns: columnCount, tables: preview.emptiedCount}),
+            content,
+        ) }}
     </div>
 {% endif %}

@@ -1,32 +1,37 @@
 {# Compiled by Craft as a Vue template, so it stays static: utility.js loads each card and handles the buttons. #}
-{% set cards = {
-    health: 'Backup health'|t('backup'),
-    checks: 'Checks by disk'|t('backup'),
-    backups: 'Backups by disk'|t('backup'),
-    notifications: 'Notifications'|t('backup'),
-    sanitize: 'Sanitized copy'|t('backup'),
-} %}
+{% set columns = [
+    {backups: 'Backups by disk'|t('backup'), sanitize: 'Sanitized copy'|t('backup')},
+    {checks: 'Checks by disk'|t('backup'), notifications: 'Notifications'|t('backup')},
+] %}
+{% set loading %}
+    <p class="flex items-center gap-2 text-quiet"><craft-spinner></craft-spinner>{{ 'Loading…'|t('backup') }}</p>
+{% endset %}
 
-<div class="grid gap-8 cb-utility"
+<div class="cb-utility"
     data-cb-root
     data-cb-run-url="{{ cpUrl('backup/run') }}"
     data-cb-sanitize-url="{{ cpUrl('backup/sanitize') }}"
     data-cb-load-error="{{ 'Could not load this section.'|t('backup') }}"
     data-cb-request-error="{{ 'The request failed.'|t('backup') }}">
-    {% for card, title in cards %}
-        <section data-cb-card="{{ card }}" data-cb-url="{{ cpUrl('backup/cards/' ~ card) }}">
-            <craft-pane>
-                <div class="flex flex-wrap items-center gap-3 mb-3">
-                    <h2 class="cp-h2">{{ title }}</h2>
-                    {% if card == 'health' and can('backup:run') %}
-                        <craft-button type="button" size="small" icon="play" data-cb-run>{{ 'Run backup'|t('backup') }}</craft-button>
-                        <span class="text-quiet text-sm" role="status" data-cb-run-status></span>
-                    {% endif %}
-                </div>
-                <div data-cb-body aria-busy="true">
-                    <p class="flex items-center gap-2 text-quiet"><craft-spinner></craft-spinner>{{ 'Loading…'|t('backup') }}</p>
-                </div>
-            </craft-pane>
-        </section>
-    {% endfor %}
+    {# The health card brings its own banner, so it isn't wrapped in a pane. #}
+    <section data-cb-card="health" data-cb-url="{{ cpUrl('backup/cards/health') }}" aria-label="{{ 'Backup health'|t('backup') }}">
+        <div data-cb-body aria-busy="true">
+            <craft-pane>{{ loading }}</craft-pane>
+        </div>
+    </section>
+
+    <div class="cb-columns">
+        {% for cards in columns %}
+            <div class="cb-column">
+                {% for card, title in cards %}
+                    <section data-cb-card="{{ card }}" data-cb-url="{{ cpUrl('backup/cards/' ~ card) }}">
+                        <craft-pane>
+                            <h2 class="cp-h2 mb-4">{{ title }}</h2>
+                            <div data-cb-body aria-busy="true">{{ loading }}</div>
+                        </craft-pane>
+                    </section>
+                {% endfor %}
+            </div>
+        {% endfor %}
+    </div>
 </div>

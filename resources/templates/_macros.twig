@@ -1,6 +1,27 @@
-{% macro time(timestamp) %}
+{# "27 minutes ago" or "in 10 hours", rounded to the largest unit; the exact time is in the tooltip. #}
+{% macro relative(timestamp) %}
     {%- if timestamp -%}
-        <time datetime="{{ timestamp|atom }}" title="{{ timestamp|datetime('short') }}">{{ timestamp|timestamp }}</time>
+        {%- set seconds = timestamp - ('now'|date('U')) -%}
+        {%- set abs = seconds|abs -%}
+        {%- set unit = abs < 3600 ? 60 : (abs < 86400 ? 3600 : 86400) -%}
+        {%- set n = max(1, (abs / unit)|round) -%}
+        <time datetime="{{ timestamp|atom }}" title="{{ timestamp|datetime('short') }}">
+            {%- if abs < 60 -%}
+                {{ 'just now'|t('backup') }}
+            {%- elseif seconds < 0 -%}
+                {{ {
+                    60: '{n, plural, =1{# minute ago} other{# minutes ago}}',
+                    3600: '{n, plural, =1{# hour ago} other{# hours ago}}',
+                    86400: '{n, plural, =1{# day ago} other{# days ago}}',
+                }[unit]|t('backup', {n: n}) }}
+            {%- else -%}
+                {{ {
+                    60: '{n, plural, =1{in # minute} other{in # minutes}}',
+                    3600: '{n, plural, =1{in # hour} other{in # hours}}',
+                    86400: '{n, plural, =1{in # day} other{in # days}}',
+                }[unit]|t('backup', {n: n}) }}
+            {%- endif -%}
+        </time>
     {%- else -%}
         {{ 'Never'|t('backup') }}
     {%- endif -%}
@@ -17,4 +38,18 @@
 
 {% macro badge(color, label) %}
     <craft-badge fill="{{ color }}">{{ label }}</craft-badge>
+{% endmacro %}
+
+{# A folded section whose toggle carries a status dot, a title, and a quiet summary. `content` is captured markup. #}
+{% macro disclosure(variant, title, summary, content, open = false) %}
+    <craft-disclosure {{ open ? 'open' }}>
+        <craft-button slot="invoker" type="button" variant="plain" flush icon="chevron-right" icon-position="suffix">
+            <span class="flex flex-wrap items-center gap-x-2">
+                {%- if variant %}<craft-indicator variant="{{ variant }}"></craft-indicator>{% endif -%}
+                <span class="font-medium">{{ title }}</span>
+                {%- if summary %}<span class="text-quiet">{{ summary }}</span>{% endif -%}
+            </span>
+        </craft-button>
+        <div slot="content" class="cb-disclosure-content">{{ content }}</div>
+    </craft-disclosure>
 {% endmacro %}

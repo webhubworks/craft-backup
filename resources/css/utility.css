@@ -1,10 +1,346 @@
+/* Layout: the health banner on top, then backups and the sanitized copy beside checks and notifications. */
+.cb-utility {
+  display: grid;
+  gap: var(--c-spacing-lg);
+  container-type: inline-size;
+}
+
+.cb-utility [data-cb-card="health"] > [data-cb-body] {
+  display: grid;
+  gap: var(--c-spacing-md);
+}
+
+/* Roughly the banner and facts, so the cards below don't jump when it loads. */
+.cb-utility [data-cb-card="health"] > [data-cb-body][aria-busy] {
+  min-height: 13rem;
+}
+
+.cb-utility .cb-columns,
+.cb-utility .cb-column {
+  display: grid;
+  gap: var(--c-spacing-lg);
+  align-content: start;
+}
+
+@container (min-width: 60rem) {
+  .cb-utility .cb-columns {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.cb-utility .cb-stack {
+  display: grid;
+  gap: var(--c-spacing-md);
+}
+
+.cb-utility .cb-stack--loose {
+  gap: var(--c-spacing-xl);
+}
+
+.cb-utility .cb-measure {
+  max-width: 75ch;
+}
+
+/* Health banner. Craft's quiet fills are loud at this size, so only a hint of the status color tints the surface. */
+.cb-utility .cb-banner {
+  --cb-tint: var(--c-color-success-fill-quiet);
+  --cb-edge: var(--c-color-success-border-quiet);
+  --cb-accent: var(--c-color-success-on-quiet);
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--c-spacing-md) var(--c-spacing-lg);
+  align-items: start;
+  padding: var(--c-spacing-lg) var(--c-spacing-xl);
+  border: 1px solid color-mix(in oklab, var(--cb-edge) 45%, var(--c-color-border-quiet));
+  border-radius: var(--c-radius-lg);
+  background: color-mix(in oklab, var(--cb-tint) 22%, var(--c-surface-raised));
+}
+
+.cb-utility .cb-banner--warning {
+  --cb-tint: var(--c-color-warning-fill-quiet);
+  --cb-edge: var(--c-color-warning-border-quiet);
+  --cb-accent: var(--c-color-warning-on-quiet);
+}
+
+.cb-utility .cb-banner--danger {
+  --cb-tint: var(--c-color-danger-fill-quiet);
+  --cb-edge: var(--c-color-danger-border-quiet);
+  --cb-accent: var(--c-color-danger-on-quiet);
+}
+
+@container (min-width: 40rem) {
+  .cb-utility .cb-banner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+.cb-utility .cb-banner-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--c-radius-full);
+  background: color-mix(in oklab, var(--cb-tint) 60%, var(--c-surface-raised));
+  color: var(--cb-accent);
+}
+
+.cb-utility .cb-banner-icon craft-icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  font-size: 1.375rem;
+}
+
+.cb-utility .cb-banner-text {
+  display: grid;
+  gap: var(--c-spacing-xs);
+  align-self: center;
+}
+
+.cb-utility .cb-banner-title {
+  margin: 0;
+  font-size: var(--c-text-xl);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--cb-accent);
+  text-wrap: balance;
+}
+
+.cb-utility .cb-banner-text p {
+  margin: 0;
+  color: var(--c-text-quiet);
+}
+
+.cb-utility .cb-banner-action {
+  display: grid;
+  justify-items: end;
+  gap: var(--c-spacing-xs);
+  align-self: center;
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 40rem) {
+  .cb-utility .cb-banner-action {
+    grid-column: auto;
+    max-width: 18rem;
+    text-align: end;
+  }
+}
+
+.cb-utility .cb-issues {
+  display: grid;
+  gap: var(--c-spacing-xs);
+  margin: var(--c-spacing-sm) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cb-utility .cb-issues li {
+  display: flex;
+  gap: var(--c-spacing-sm);
+  align-items: baseline;
+}
+
+.cb-utility .cb-issue-icon {
+  flex: none;
+  position: relative;
+  top: 0.125em;
+}
+
+.cb-utility .cb-issue-icon--danger {
+  color: var(--c-color-danger-on-quiet);
+}
+
+.cb-utility .cb-issue-icon--warning {
+  color: var(--c-color-warning-on-quiet);
+}
+
+.cb-utility .cb-issue-detail {
+  color: var(--c-text-quiet);
+}
+
+/* Key facts under the banner. */
+.cb-utility .cb-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--c-spacing-lg);
+  margin: 0;
+}
+
+@container (min-width: 50rem) {
+  .cb-utility .cb-facts {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.cb-utility .cb-facts dt {
+  margin-bottom: var(--c-spacing-xs);
+  font-size: var(--c-text-sm);
+  color: var(--c-text-quiet);
+}
+
+.cb-utility .cb-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-spacing-xs) var(--c-spacing-sm);
+  align-items: center;
+  margin: 0;
+}
+
+.cb-utility .cb-fact-value {
+  font-size: var(--c-text-lg);
+  font-weight: 500;
+}
+
+/* Folded sections. */
+.cb-utility .cb-disclosure-content {
+  padding-block: var(--c-spacing-sm) var(--c-spacing-xs);
+}
+
+.cb-utility .cb-checks,
+.cb-utility .cb-recipients,
+.cb-utility .cb-events {
+  display: grid;
+  gap: var(--c-spacing-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cb-utility .cb-recipients li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-spacing-sm);
+  align-items: baseline;
+}
+
+.cb-utility .cb-events li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--c-spacing-xs) var(--c-spacing-md);
+}
+
+.cb-utility .cb-text-danger {
+  color: var(--c-color-danger-on-quiet);
+}
+
+/* Backups per disk. */
+.cb-utility .cb-disk-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-spacing-xs) var(--c-spacing-sm);
+  align-items: baseline;
+  margin-bottom: var(--c-spacing-sm);
+}
+
+.cb-utility .cb-disk-head .cp-h3 {
+  margin: 0;
+}
+
+.cb-utility .cb-truncate {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Long histories scroll inside the card instead of pushing everything else down. */
+.cb-utility .cb-scroll {
+  max-height: 32rem;
+  overflow: auto;
+}
+
+.cb-utility .cb-num {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.cb-utility .cb-quiet-icon {
+  color: var(--c-text-quiet);
+}
+
+.cb-utility .cb-usage {
+  display: grid;
+  gap: var(--c-spacing-sm);
+  margin-top: var(--c-spacing-md);
+}
+
+.cb-utility .cb-usage-bar {
+  position: relative;
+  display: flex;
+  height: 0.5rem;
+  border-radius: var(--c-radius-full);
+  background: var(--c-color-fill-quiet);
+}
+
+.cb-utility .cb-usage-bar > span:first-child {
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+}
+
+.cb-utility .cb-usage-backups {
+  background: var(--c-color-accent-fill-loud);
+}
+
+.cb-utility .cb-usage-other {
+  background: var(--c-color-neutral-fill-normal);
+}
+
+.cb-utility .cb-usage-limit {
+  position: absolute;
+  inset-block: -0.25rem;
+  width: 2px;
+  background: var(--c-color-danger-fill-loud);
+}
+
+.cb-utility .cb-usage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--c-spacing-xs) var(--c-spacing-lg);
+  margin: 0;
+  font-size: var(--c-text-sm);
+  color: var(--c-text-quiet);
+}
+
+.cb-utility .cb-usage-legend > span {
+  display: inline-flex;
+  gap: var(--c-spacing-xs);
+  align-items: center;
+}
+
+.cb-utility .cb-swatch {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: var(--c-radius-full);
+}
+
+.cb-utility .cb-usage--low .cb-usage-free {
+  color: var(--c-color-danger-on-quiet);
+  font-weight: 500;
+}
+
 /* Craft's cp-table has a fixed layout and zero-width cells; columns without a cb-col class share the rest. */
 .cb-utility .cp-table :is(th, td) {
   width: auto;
 }
 
+.cb-utility .cb-col-xs {
+  width: 5.5rem;
+}
+
 .cb-utility .cb-col-sm {
   width: 9rem;
+}
+
+.cb-utility .cb-col-created {
+  width: 8.5rem;
+}
+
+.cb-utility .cb-col-action {
+  width: 8rem;
 }
 
 .cb-utility .cb-col-md {

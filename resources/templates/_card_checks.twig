@@ -1,45 +1,45 @@
-{% from 'backup/_macros' import status, badge %}
+{% from 'backup/_macros' import status, disclosure, relative %}
 
 {% if not monitorEnabled %}
     <p class="text-quiet">{{ 'Monitoring isn’t configured. Add a monitor_backups entry to config/backup.php.'|t('backup') }}</p>
 {% else %}
-    <div class="grid gap-6">
+    <div class="cb-stack">
         {% for destination in destinations %}
-            <div>
-                <h3 class="cp-h3 mb-2 flex flex-wrap items-center gap-2">
-                    {{ destination.diskName }}
-                    {% if not destination.hasRecord %}
-                        {{ badge('gray', 'No data'|t('backup')) }}
-                    {% elseif destination.isHealthy %}
-                        {{ badge('green', 'Healthy'|t('backup')) }}
-                    {% else %}
-                        {{ badge('red', 'Not healthy'|t('backup')) }}
-                    {% endif %}
-                    {% if destination.isStale %}{{ badge('amber', 'Stale'|t('backup')) }}{% endif %}
-                </h3>
-                <table class="cp-table cp-table--aligned">
-                    <tbody>
-                        {% for item in destination.checkItems %}
-                            <tr>
-                                <td>
-                                    {{ status({ok: 'success', failure: 'danger'}[item.status] ?? 'neutral', item.label, item.detail) }}
-                                </td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
+            {% set items = destination.checkItems %}
+            {% set failed = items|filter(i => i.status == 'failure') %}
+            {% set passed = items|filter(i => i.status == 'ok') %}
+            {% set content %}
+                <ul class="cb-checks">
+                    {% for item in items %}
+                        <li>{{ status({ok: 'success', failure: 'danger'}[item.status] ?? 'neutral', item.label, item.detail) }}</li>
+                    {% endfor %}
+                </ul>
                 <p class="text-quiet text-sm mt-2">
                     {% if destination.hasRecord %}
                         {{ 'Checked {time}: {count, plural, =1{# backup} other{# backups}}, {size} stored'|t('backup', {
-                            time: destination.checkedAt|timestamp,
+                            time: relative(destination.checkedAt),
                             count: destination.amountOfBackups ?? 0,
                             size: (destination.usedStorageBytes ?? 0)|filesize(1),
-                        }) }}
+                        })|raw }}
                     {% else %}
                         {{ 'Waiting for the first backup:monitor run.'|t('backup') }}
                     {% endif %}
                 </p>
-            </div>
+            {% endset %}
+            {% if failed is not empty %}
+                {% set variant = destination.isHealthy is same as(false) ? 'danger' : 'warning' %}
+            {% elseif destination.hasRecord and not destination.isStale %}
+                {% set variant = 'success' %}
+            {% else %}
+                {% set variant = 'neutral' %}
+            {% endif %}
+            {{ disclosure(
+                variant,
+                destination.diskName,
+                '{passed} of {total} checks passed'|t('backup', {passed: passed|length, total: items|length}),
+                content,
+                failed is not empty,
+            ) }}
         {% endfor %}
     </div>
 {% endif %}
