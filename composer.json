@@ -1,6 +1,6 @@
 {
     "name": "webhubworks/craft-backup",
-    "description": "A plugin to backup your Craft CMS app.",
+    "description": "Backups for Craft CMS 6, built on spatie/laravel-backup, with a control panel utility.",
     "type": "craft-plugin",
     "license": "mit",
     "authors": [
@@ -16,26 +16,21 @@
         "rss": "https://github.com/webhubworks/craft-backup/releases.atom"
     },
     "require": {
-        "php": ">=8.1",
-        "craftcms/cms": "^4.4.0 || ^5.0.0",
-        "fakerphp/faker": "^1.19",
-        "league/flysystem-sftp-v3": "^3.36",
-        "phpseclib/phpseclib": "^3.0.51"
+        "php": "^8.5",
+        "craftcms/cms": "^6.0.0-beta.3",
+        "fakerphp/faker": "^1.23",
+        "spatie/laravel-backup": "^10.5"
     },
     "suggest": {
-        "craftcms/aws-s3": "Back up to Amazon S3 through a Craft filesystem with the fs target driver.",
-        "craftcms/azure-blob": "Back up to Azure Blob Storage through a Craft filesystem with the fs target driver.",
-        "craftcms/google-cloud": "Back up to Google Cloud Storage through a Craft filesystem with the fs target driver."
+        "league/flysystem-aws-s3-v3": "Back up to Amazon S3 and S3-compatible storage through a Laravel disk.",
+        "league/flysystem-sftp-v3": "Back up to an SFTP server through a Laravel disk."
     },
     "require-dev": {
-        "craftcms/aws-s3": "^2.0",
-        "craftcms/azure-blob": "^2.1",
-        "craftcms/ecs": "dev-main",
-        "craftcms/google-cloud": "^2.2",
-        "craftcms/phpstan": "dev-main",
-        "markhuot/craft-pest-core": "^3.2",
-        "pestphp/pest": "^3.8",
-        "phpstan/phpstan": "^2.1"
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.22",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0"
     },
     "autoload": {
         "psr-4": {
@@ -47,29 +42,15 @@
         "name": "Backup",
         "developer": "webhub GmbH",
         "documentationUrl": "https://github.com/webhubworks/craft-backup",
-        "class": "webhubworks\\backup\\Plugin",
-        "hasCpSettings": false
-    },
-    "scripts": {
-        "check-cs": "ecs check --ansi",
-        "fix-cs": "ecs check --ansi --fix",
-        "phpstan": "phpstan --memory-limit=1G",
-        "test": "pest --parallel",
-        "check": [
-            "@check-cs",
-            "@phpstan",
-            "@test"
-        ]
+        "class": "webhubworks\\backup\\Plugin"
     },
     "config": {
         "sort-packages": true,
-        "platform": {
-            "php": "8.2"
-        },
         "allow-plugins": {
-            "yiisoft/yii2-composer": true,
             "craftcms/plugin-installer": true,
             "pestphp/pest-plugin": true
         }
-    }
+    },
+    "minimum-stability": "beta",
+    "prefer-stable": true
 }
