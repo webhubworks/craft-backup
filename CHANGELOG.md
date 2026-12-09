@@ -1,5 +1,10 @@
 # Release Notes for Craft Backup
 
+## 2.8.1 - 2026-12-09
+
+### Changed
+- When the database user can't create the scratch database for sanitized copies, the Backups utility explains why in an info icon next to the disabled **Sanitized copy** button. Before, it showed the reason and the `GRANT` statement as a long note next to the button.
+
 ## 2.8.0 - 2026-12-03
 
 ### Added
