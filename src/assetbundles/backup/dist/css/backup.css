@@ -575,14 +575,9 @@
     margin-left: 6px;
 }
 
-.cb-sanitize-problem {
-    margin-top: 12px;
-    color: var(--gray-600, #596673);
-}
-
-.cb-sanitize-problem code {
+.cb-sanitize-fix {
     display: block;
-    margin-top: 4px;
+    margin-top: 8px;
     user-select: all;
     overflow-wrap: anywhere;
 }

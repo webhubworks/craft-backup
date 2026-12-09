@@ -28,7 +28,6 @@ class BackupUtility extends DbBackup
             'type' => 'button',
             'class' => ['btn', 'cb-sanitize-button', $problem !== null ? 'disabled' : null],
             'disabled' => $problem !== null,
-            'aria-describedby' => $problem !== null ? 'cb-sanitize-problem' : null,
             'title' => Craft::t('backup', 'Database dump with personal data replaced and secrets removed, for developers and staging.'),
             'data' => [
                 'cb-sanitize' => true,
@@ -40,15 +39,13 @@ class BackupUtility extends DbBackup
             ],
         ]);
 
+        // Craft turns span.info into a "?" icon that shows its content on click.
         if ($problem !== null) {
-            $note = Html::encode($problem['reason']);
+            $note = Html::tag('p', Html::encode($problem['reason']));
             if ($problem['fix'] !== null) {
-                $note .= ' ' . Html::tag('code', Html::encode($problem['fix']));
+                $note .= Html::tag('code', Html::encode($problem['fix']), ['class' => 'cb-sanitize-fix']);
             }
-            $button .= Html::tag('p', $note, [
-                'id' => 'cb-sanitize-problem',
-                'class' => 'cb-sanitize-problem',
-            ]);
+            $button .= Html::tag('span', $note, ['class' => 'info']);
         }
 
         $marker = '<div class="utility-status">';
