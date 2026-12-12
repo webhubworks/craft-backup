@@ -164,8 +164,8 @@
         }
     }
 
-    function postJson(url) {
-        var body = new URLSearchParams();
+    function postJson(url, params) {
+        var body = new URLSearchParams(params || {});
         if (Craft.csrfTokenName && Craft.csrfTokenValue) {
             body.append(Craft.csrfTokenName, Craft.csrfTokenValue);
         }
@@ -188,18 +188,12 @@
         }).then(function(response) { return response.json(); });
     }
 
-    // Once the job is done: refresh the list, then download the new copy if "Download backup" is ticked.
+    // Once the sanitized copy is done: refresh the list, then download the new copy.
     function finishSanitizedCopy(button, startedAt) {
         var placeholder = document.querySelector('[data-cb-card="backups"]');
         var reload = placeholder ? loadCard(placeholder) : Promise.resolve();
 
         reload.then(function() {
-            var checkbox = document.getElementById('download-backup');
-            if (!checkbox || !checkbox.checked) {
-                notify(button.getAttribute('data-cb-label-done'), false);
-                return;
-            }
-
             // An SFTP server's clock can differ a little from the web server's.
             var isNew = function(el) { return Number(el.getAttribute('data-cb-modified')) >= startedAt - 5; };
             var form = Array.prototype.filter.call(document.querySelectorAll('[data-cb-sanitized-download]'), isNew)[0];
@@ -212,15 +206,15 @@
         });
     }
 
-    function pollSanitizedCopy(button, jobId, startedAt, reset) {
-        var url = Craft.getActionUrl('backup/backup/sanitize-status', {jobId: jobId});
+    function pollJob(jobId, onDone, reset) {
+        var url = Craft.getActionUrl('backup/backup/job-status', {jobId: jobId});
 
         var tick = function() {
             getJson(url)
                 .then(function(data) {
                     if (data.status === 'done') {
                         reset();
-                        finishSanitizedCopy(button, startedAt);
+                        onDone();
                     } else if (data.status === 'failed') {
                         reset();
                         notify(data.error, true);
@@ -236,43 +230,75 @@
         window.setTimeout(tick, 3000);
     }
 
+    // Queues a job, shows the busy label on the button, and calls onDone(queuedAt) when the job finishes.
+    function queueJob(button, url, params, onDone) {
+        var label = button.textContent;
+        var reset = function() {
+            button.disabled = false;
+            button.classList.remove('disabled');
+            button.textContent = label;
+        };
+        button.disabled = true;
+        button.classList.add('disabled');
+        button.textContent = button.getAttribute('data-cb-label-busy');
+
+        postJson(url, params)
+            .then(function(data) {
+                if (!data || !data.success) {
+                    throw new Error(data && data.error || 'Request failed');
+                }
+                notify(data.message, false);
+                if (Craft.cp && Craft.cp.runQueue) {
+                    Craft.cp.runQueue();
+                }
+                if (!data.jobId) {
+                    throw new Error('The queue returned no job ID.');
+                }
+                pollJob(data.jobId, function() { onDone(data.queuedAt); }, reset);
+            })
+            .catch(function(err) {
+                reset();
+                notify(err.message || String(err), true);
+            });
+    }
+
     function initSanitizeButton() {
         var button = document.querySelector('[data-cb-sanitize]');
         if (!button) return;
 
         button.addEventListener('click', function() {
             if (button.disabled) return;
-            var label = button.textContent;
-            var reset = function() {
-                button.disabled = false;
-                button.textContent = label;
-            };
-            button.disabled = true;
-            button.textContent = button.getAttribute('data-cb-label-busy');
+            queueJob(button, button.getAttribute('data-cb-action-url'), {}, function(queuedAt) {
+                finishSanitizedCopy(button, queuedAt);
+            });
+        });
+    }
 
-            postJson(button.getAttribute('data-cb-action-url'))
-                .then(function(data) {
-                    if (!data || !data.success) {
-                        throw new Error(data && data.error || 'Request failed');
-                    }
-                    notify(data.message, false);
-                    if (Craft.cp && Craft.cp.runQueue) {
-                        Craft.cp.runQueue();
-                    }
-                    if (!data.jobId) {
-                        throw new Error('The queue returned no job ID.');
-                    }
-                    pollSanitizedCopy(button, data.jobId, data.queuedAt, reset);
-                })
-                .catch(function(err) {
-                    reset();
-                    notify(err.message || String(err), true);
-                });
+    function initBackupMenu() {
+        var button = document.querySelector('[data-cb-backup-menu]');
+        if (!button) return;
+
+        // .menubtn() skips a button Craft already set up, so this works whichever script runs first.
+        $(button).menubtn().data('menubtn').on('optionSelect', function(ev) {
+            if (button.disabled) return;
+            var action = $(ev.option).attr('data-cb-backup-action');
+
+            if (action === 'download') {
+                // Craft's own script handles the submit: dump the database and download it.
+                $('#db-backup').trigger('submit');
+                return;
+            }
+
+            queueJob(button, button.getAttribute('data-cb-action-url'), action === 'db' ? {onlyDb: 1} : {}, function() {
+                notify(button.getAttribute('data-cb-label-done'), false);
+                loadAllCards();
+            });
         });
     }
 
     function boot() {
         moveExtensionOutsideContent();
+        initBackupMenu();
         initSanitizeButton();
         loadAllCards();
     }

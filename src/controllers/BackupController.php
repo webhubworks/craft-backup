@@ -5,11 +5,13 @@ namespace webhubworks\backup\controllers;
 use Craft;
 use craft\helpers\Cp;
 use craft\helpers\Queue;
+use craft\queue\BaseJob;
 use craft\queue\Queue as CraftQueue;
 use craft\web\Controller;
 use craft\web\View;
 use InvalidArgumentException;
 use Throwable;
+use webhubworks\backup\jobs\BackupJob;
 use webhubworks\backup\jobs\SanitizedCopyJob;
 use webhubworks\backup\models\BackupConfig;
 use webhubworks\backup\Plugin;
@@ -28,7 +30,7 @@ use yii\web\Response;
 
 class BackupController extends Controller
 {
-    private const SANITIZE_JOBS_SESSION_KEY = 'backup.sanitizeJobIds';
+    private const JOBS_SESSION_KEY = 'backup.jobIds';
 
     protected array|bool|int $allowAnonymous = false;
 
@@ -156,42 +158,31 @@ class BackupController extends Controller
 
     public function actionSanitize(): Response
     {
-        $this->requirePermission('utility:' . BackupUtility::id());
-        $this->requirePostRequest();
-        $this->requireAcceptsJson();
-
-        try {
-            BackupConfig::load();
-        } catch (Throwable $e) {
-            return $this->asJson(['success' => false, 'error' => $e->getMessage()]);
-        }
-
-        // A dump, restore, and rewrite of a big database outlasts the default 300 s TTR.
-        $jobId = Queue::push(new SanitizedCopyJob(), null, null, 3600);
-
-        // actionSanitizeStatus() only answers for jobs this session queued.
-        $session = Craft::$app->getSession();
-        $session->set(self::SANITIZE_JOBS_SESSION_KEY, [...(array) $session->get(self::SANITIZE_JOBS_SESSION_KEY, []), $jobId]);
-
-        return $this->asJson([
-            'success' => true,
-            'jobId' => $jobId,
-            // Server time, so the page can recognize the new copy whatever the browser clock says.
-            'queuedAt' => time(),
-            'message' => Craft::t('backup', 'Sanitized copy queued. It appears under "Backups by target" when it finishes.'),
-        ]);
+        return $this->queueJob(new SanitizedCopyJob(), Craft::t('backup', 'Sanitized copy queued. It appears under "Backups by target" when it finishes.'));
     }
 
     /**
-     * Lets the utility page follow a queued sanitized copy until it finishes.
+     * Queues `backup/run`, or `backup/run --only-db` when the onlyDb body param is set.
      */
-    public function actionSanitizeStatus(): Response
+    public function actionRun(): Response
+    {
+        $onlyDb = (bool) $this->request->getBodyParam('onlyDb');
+
+        return $this->queueJob(new BackupJob(['onlyDb' => $onlyDb]), $onlyDb
+            ? Craft::t('backup', 'Database backup queued.')
+            : Craft::t('backup', 'Full backup queued.'));
+    }
+
+    /**
+     * Lets the utility page follow a job it queued until it finishes.
+     */
+    public function actionJobStatus(): Response
     {
         $this->requirePermission('utility:' . BackupUtility::id());
         $this->requireAcceptsJson();
 
         $jobId = (string) $this->request->getRequiredQueryParam('jobId');
-        if (!in_array($jobId, (array) Craft::$app->getSession()->get(self::SANITIZE_JOBS_SESSION_KEY, []), true)) {
+        if (!in_array($jobId, (array) Craft::$app->getSession()->get(self::JOBS_SESSION_KEY, []), true)) {
             throw new NotFoundHttpException('Unknown job.');
         }
         $queue = Craft::$app->getQueue();
@@ -199,7 +190,7 @@ class BackupController extends Controller
 
         if ($queue instanceof CraftQueue && $status === CraftQueue::STATUS_FAILED) {
             $error = $queue->getJobDetails($jobId)['error'] ?? null;
-            return $this->asJson(['status' => 'failed', 'error' => $error ?: Craft::t('backup', 'Creating the sanitized copy failed. See the queue for details.')]);
+            return $this->asJson(['status' => 'failed', 'error' => $error ?: Craft::t('backup', 'The job failed. See the queue for details.')]);
         }
 
         return $this->asJson(['status' => match ($status) {
@@ -259,6 +250,34 @@ class BackupController extends Controller
             'configError' => $configError,
             'monitorEnabled' => $monitorEnabled,
         ];
+    }
+
+    private function queueJob(BaseJob $job, string $message): Response
+    {
+        $this->requirePermission('utility:' . BackupUtility::id());
+        $this->requirePostRequest();
+        $this->requireAcceptsJson();
+
+        try {
+            BackupConfig::load();
+        } catch (Throwable $e) {
+            return $this->asJson(['success' => false, 'error' => $e->getMessage()]);
+        }
+
+        // A full backup or a sanitized copy of a big site outlasts the default 300 s TTR.
+        $jobId = Queue::push($job, null, null, 3600);
+
+        // actionJobStatus() only answers for jobs this session queued.
+        $session = Craft::$app->getSession();
+        $session->set(self::JOBS_SESSION_KEY, [...(array) $session->get(self::JOBS_SESSION_KEY, []), $jobId]);
+
+        return $this->asJson([
+            'success' => true,
+            'jobId' => $jobId,
+            // Server time, so the page can recognize the new archive whatever the browser clock says.
+            'queuedAt' => time(),
+            'message' => $message,
+        ]);
     }
 
     /**

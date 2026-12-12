@@ -1,5 +1,13 @@
 # Release Notes for Craft Backup
 
+## 2.9.0 - 2026-12-12
+
+### Added
+- The **Backup** button in the Backups utility opens a menu. **Craft DB backup** runs Craft's own database backup and downloads it, as before. **DB backup** and **Full backup** queue the plugin's `backup/run --only-db` and `backup/run`, which save to all targets and run the retention cleanup. The page follows the job and refreshes when it finishes.
+
+### Changed
+- The **Download backup** checkbox is gone. A **Sanitized copy** now always downloads when it's ready, if the browser can download it.
+
 ## 2.8.1 - 2026-12-09
 
 ### Changed

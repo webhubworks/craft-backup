@@ -571,6 +571,22 @@
     transform: none;
 }
 
+/* Our backup menu replaces Craft's button and its "Download backup" checkbox. */
+#db-backup #download-backup,
+#db-backup #download-backup + label,
+#db-backup [type="submit"] {
+    display: none;
+}
+
+#db-backup .buttons {
+    margin-top: 0;
+}
+
+.cb-menu-hint {
+    display: block;
+    color: #6b7280;
+}
+
 .cb-sanitize-button {
     margin-left: 6px;
 }
