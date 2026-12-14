@@ -16,8 +16,8 @@
     </craft-callout>
 {% else %}
     {% set busy = (status.state ?? null) in ['queued', 'running'] %}
-    <div class="cb-stack" data-cb-sanitize-state="{{ busy ? status.state }}">
-        <p class="cb-measure">
+    <div class="grid gap-md" data-cb-sanitize-state="{{ busy ? status.state }}">
+        <p class="m-0">
             {{ 'A database dump with personal data replaced and secrets removed, for developers and staging. It goes to every backup disk: {disks}.'|t('backup', {
                 disks: preview.targets is empty ? 'none'|t('backup') : preview.targets|join(', '),
             }) }}
@@ -26,7 +26,7 @@
         {% if problem %}
             <craft-callout variant="danger">
                 <div>{{ problem.reason }}</div>
-                {% if problem.fix %}<pre class="cb-sql"><code>{{ problem.fix }}</code></pre>{% endif %}
+                {% if problem.fix %}<craft-pane class="mt-2" variant="code" padding="sm" aria-label="{{ 'SQL to fix it'|t('backup') }}"><pre class="m-0"><code>{{ problem.fix }}</code></pre></craft-pane>{% endif %}
             </craft-callout>
         {% endif %}
 
@@ -52,7 +52,7 @@
             + preview.tables|reduce((sum, rules) => sum + rules|length, 0)
             + preview.fields|length %}
         {% set content %}
-        <div class="cb-stack cb-stack--loose">
+        <div class="grid gap-xl">
         <div>
             <h3 class="cp-h3 mb-2">{{ 'Rewritten columns'|t('backup') }}</h3>
             {% set labels = {users: 'Users'|t('backup'), addresses: 'Addresses'|t('backup'), gqltokens: 'GraphQL tokens'|t('backup')} %}
@@ -75,13 +75,13 @@
                             <tr>
                                 <td>{{ loop.first ? labels.users }}</td>
                                 <td><code class="cp-code">{{ column }}</code></td>
-                                <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                                <td class="whitespace-normal wrap-anywhere">{{ _self.rule(entry) }}</td>
                             </tr>
                         {% endfor %}
                         <tr>
                             <td></td>
                             <td><code class="cp-code">password</code></td>
-                            <td class="cb-wrap">
+                            <td class="whitespace-normal wrap-anywhere">
                                 {% if preview.password is null %}
                                     <span class="text-quiet">{{ 'Unchanged'|t('backup') }}</span>
                                 {% else %}
@@ -98,7 +98,7 @@
                             <tr>
                                 <td>{{ loop.first ? (labels[table] ?? table) }}</td>
                                 <td><code class="cp-code">{{ column }}</code></td>
-                                <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                                <td class="whitespace-normal wrap-anywhere">{{ _self.rule(entry) }}</td>
                             </tr>
                         {% endfor %}
                     {% endfor %}
@@ -106,7 +106,7 @@
                         <tr>
                             <td>{{ loop.first ? 'Custom fields'|t('backup') }}</td>
                             <td><code class="cp-code">{{ handle }}</code></td>
-                            <td class="cb-wrap">{{ _self.rule(entry) }}</td>
+                            <td class="whitespace-normal wrap-anywhere">{{ _self.rule(entry) }}</td>
                         </tr>
                     {% endfor %}
                 </tbody>

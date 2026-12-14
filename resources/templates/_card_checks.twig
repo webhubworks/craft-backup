@@ -3,13 +3,13 @@
 {% if not monitorEnabled %}
     <p class="text-quiet">{{ 'Monitoring isn’t configured. Add a monitor_backups entry to config/backup.php.'|t('backup') }}</p>
 {% else %}
-    <div class="cb-stack">
+    <div class="grid gap-md">
         {% for destination in destinations %}
             {% set items = destination.checkItems %}
             {% set failed = items|filter(i => i.status == 'failure') %}
             {% set passed = items|filter(i => i.status == 'ok') %}
             {% set content %}
-                <ul class="cb-checks">
+                <ul class="grid gap-sm">
                     {% for item in items %}
                         <li>{{ status({ok: 'success', failure: 'danger'}[item.status] ?? 'neutral', item.label, item.detail) }}</li>
                     {% endfor %}

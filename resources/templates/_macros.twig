@@ -42,7 +42,7 @@
 
 {# A folded section whose toggle carries a status dot, a title, and a quiet summary. `content` is captured markup. #}
 {% macro disclosure(variant, title, summary, content, open = false) %}
-    <craft-disclosure {{ open ? 'open' }}>
+    <craft-disclosure appearance="plain" {{ open ? 'open' }}>
         <craft-button slot="invoker" type="button" variant="plain" flush icon="chevron-right" icon-position="suffix">
             <span class="flex flex-wrap items-center gap-x-2">
                 {%- if variant %}<craft-indicator variant="{{ variant }}"></craft-indicator>{% endif -%}
@@ -50,6 +50,6 @@
                 {%- if summary %}<span class="text-quiet">{{ summary }}</span>{% endif -%}
             </span>
         </craft-button>
-        <div slot="content" class="cb-disclosure-content">{{ content }}</div>
+        <div slot="content" class="py-sm">{{ content }}</div>
     </craft-disclosure>
 {% endmacro %}

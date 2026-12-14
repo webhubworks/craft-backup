@@ -1,18 +1,19 @@
 {% from 'backup/_macros' import disclosure %}
 
 {% macro recipient(channel) %}
+    {% from 'backup/_macros' import badge %}
     <span class="font-medium">{{ channel.name }}</span>
     {% if channel.status == 'configured' %}
-        <span class="cb-wrap">{{ channel.target }}</span>
+        <span class="whitespace-normal wrap-anywhere">{{ channel.target }}</span>
     {% elseif channel.status == 'fallback' %}
         <span class="text-quiet">{{ 'Webhook default channel'|t('backup') }}</span>
     {% elseif channel.status == 'missing' %}
-        <span class="cb-text-danger">{{ 'No recipient set'|t('backup') }}</span>
+        {{ badge('red', 'No recipient set'|t('backup')) }}
     {% endif %}
 {% endmacro %}
 
 {% if events is empty %}
-    <p class="text-quiet">{{ 'No notifications are configured in backup.notifications.notifications.'|t('backup') }}</p>
+    <craft-empty icon="bell-slash" label="{{ 'No notifications are configured in backup.notifications.notifications.'|t('backup') }}"></craft-empty>
 {% else %}
     {# Most setups send every event to the same place, so list each recipient once. #}
     {% set recipients = {} %}
@@ -23,16 +24,16 @@
     {% endfor %}
     {% set missing = recipients|filter(c => c.status == 'missing') is not empty %}
 
-    <ul class="cb-recipients">
+    <ul class="grid gap-sm">
         {% for channel in recipients %}
-            <li>{{ _self.recipient(channel) }}</li>
+            <li class="flex flex-wrap items-center gap-2">{{ _self.recipient(channel) }}</li>
         {% endfor %}
     </ul>
 
     {% set content %}
-        <ul class="cb-events">
+        <ul class="grid gap-sm">
             {% for event in events %}
-                <li title="{{ event.class }}">
+                <li class="flex flex-wrap justify-between gap-3" title="{{ event.class }}">
                     <span>{{ event.label }}</span>
                     <span class="text-quiet">{{ event.channels|map(c => c.name)|join(', ') }}</span>
                 </li>

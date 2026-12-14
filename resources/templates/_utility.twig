@@ -7,29 +7,28 @@
     <p class="flex items-center gap-2 text-quiet"><craft-spinner></craft-spinner>{{ 'Loading…'|t('backup') }}</p>
 {% endset %}
 
-<div class="cb-utility"
+<div class="cb-utility grid gap-lg"
     data-cb-root
     data-cb-run-url="{{ cpUrl('backup/run') }}"
     data-cb-sanitize-url="{{ cpUrl('backup/sanitize') }}"
     data-cb-load-error="{{ 'Could not load this section.'|t('backup') }}"
     data-cb-request-error="{{ 'The request failed.'|t('backup') }}">
-    {# The health card brings its own banner, so it isn't wrapped in a pane. #}
+    {# The health card brings its own callout and pane, so it isn't wrapped in one. #}
     <section data-cb-card="health" data-cb-url="{{ cpUrl('backup/cards/health') }}" aria-label="{{ 'Backup health'|t('backup') }}">
-        <div data-cb-body aria-busy="true">
+        <div class="grid gap-md" data-cb-body aria-busy="true">
             <craft-pane>{{ loading }}</craft-pane>
         </div>
     </section>
 
-    <div class="cb-columns">
+    <div class="cb-columns grid gap-lg items-start">
         {% for cards in columns %}
-            <div class="cb-column">
+            <div class="grid gap-lg content-start">
                 {% for card, title in cards %}
-                    <section data-cb-card="{{ card }}" data-cb-url="{{ cpUrl('backup/cards/' ~ card) }}">
-                        <craft-pane>
-                            <h2 class="cp-h2 mb-4">{{ title }}</h2>
-                            <div data-cb-body aria-busy="true">{{ loading }}</div>
-                        </craft-pane>
-                    </section>
+                    {# Titled like Craft's own System Report, not with the pane's header bar. #}
+                    <craft-pane data-cb-card="{{ card }}" data-cb-url="{{ cpUrl('backup/cards/' ~ card) }}">
+                        <h2 class="cp-h2 mb-3">{{ title }}</h2>
+                        <div data-cb-body aria-busy="true">{{ loading }}</div>
+                    </craft-pane>
                 {% endfor %}
             </div>
         {% endfor %}

@@ -57,77 +57,77 @@
     {% set headline = 'Backups are healthy'|t('backup') %}
 {% endif %}
 
-<div class="cb-banner cb-banner--{{ variant }}">
-    <span class="cb-banner-icon" aria-hidden="true">
-        <craft-icon name="{{ {success: 'shield-check', warning: 'shield-exclamation', danger: 'shield-xmark'}[variant] }}"></craft-icon>
-    </span>
-    <div class="cb-banner-text">
-        <h2 class="cb-banner-title">{{ headline }}</h2>
-        <p>
-            {% if lastSuccessful %}
-                {{ 'Last successful run {time}.'|t('backup', {time: relative(lastSuccessful.at)})|raw }}
-            {% else %}
-                {{ 'No successful run yet.'|t('backup') }}
-            {% endif %}
-        </p>
-        {% if issues is not empty %}
-            <ul class="cb-issues">
-                {% for issue in issues %}
-                    <li>
-                        <craft-icon name="{{ issue.variant == 'danger' ? 'triangle-exclamation' : 'circle-exclamation' }}" class="cb-issue-icon cb-issue-icon--{{ issue.variant }}"></craft-icon>
-                        <span>
-                            {{ issue.label }}.
-                            {%- if issue.detail %} <span class="cb-issue-detail">{{ issue.detail }}</span>{% endif %}
-                        </span>
-                    </li>
-                {% endfor %}
-            </ul>
+<craft-callout variant="{{ variant }}" appearance="outline" padding="lg">
+    {# Slotted, because the variant's own icon is sized for body text, not for the headline. #}
+    <craft-icon slot="icon" class="text-2xl" name="{{ {success: 'shield-check', warning: 'shield-exclamation', danger: 'shield-xmark'}[variant] }}"></craft-icon>
+    <h2 slot="title" class="text-xl font-semibold m-0">{{ headline }}</h2>
+    <p class="m-0">
+        {% if lastSuccessful %}
+            {{ 'Last successful run {time}.'|t('backup', {time: relative(lastSuccessful.at)})|raw }}
+        {% else %}
+            {{ 'No successful run yet.'|t('backup') }}
         {% endif %}
-    </div>
+    </p>
+    {% if issues is not empty %}
+        <ul class="grid gap-xs mt-2">
+            {% for issue in issues %}
+                <li class="flex items-baseline gap-2">
+                    <craft-indicator class="shrink-0" variant="{{ issue.variant }}"></craft-indicator>
+                    <span>
+                        {{ issue.label }}.
+                        {%- if issue.detail %} <span class="text-quiet">{{ issue.detail }}</span>{% endif %}
+                    </span>
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
     {% if can('backup:run') %}
-        <div class="cb-banner-action">
+        <div slot="action" class="grid justify-items-end gap-xs text-end">
             <craft-button type="button" variant="primary" icon="play" data-cb-run>{{ 'Run backup'|t('backup') }}</craft-button>
             <span class="text-sm" role="status" data-cb-run-status></span>
         </div>
     {% endif %}
-</div>
+</craft-callout>
 
+{% set termClass = 'text-sm text-quiet mb-xs' %}
+{% set detailClass = 'flex flex-wrap items-center gap-2 m-0' %}
+{% set valueClass = 'text-lg font-medium' %}
 <craft-pane>
-    <dl class="cb-facts">
+    <dl class="cb-facts grid grid-cols-2 gap-lg m-0">
         <div>
-            <dt>{{ 'Last run'|t('backup') }}</dt>
-            <dd>
+            <dt class="{{ termClass }}">{{ 'Last run'|t('backup') }}</dt>
+            <dd class="{{ detailClass }}">
                 {% if lastRun %}
-                    <span class="cb-fact-value">{{ relative(lastRun.at) }}</span>
+                    <span class="{{ valueClass }}">{{ relative(lastRun.at) }}</span>
                     {{ lastRun.status == 'ok' ? badge('green', 'OK'|t('backup')) : badge('red', 'Failed'|t('backup')) }}
                 {% else %}
-                    <span class="cb-fact-value">{{ 'Never'|t('backup') }}</span>
+                    <span class="{{ valueClass }}">{{ 'Never'|t('backup') }}</span>
                 {% endif %}
             </dd>
         </div>
         {% for command, label in {'backup:run': 'Backup schedule'|t('backup'), 'backup:monitor': 'Monitor schedule'|t('backup')} %}
             <div>
-                <dt>{{ label }}</dt>
+                <dt class="{{ termClass }}">{{ label }}</dt>
                 {% for entry in schedules[command] %}
-                    <dd>
-                        <span class="cb-fact-value">{{ entry.human }}</span>
+                    <dd class="{{ detailClass }}">
+                        <span class="{{ valueClass }}">{{ entry.human }}</span>
                         {% if entry.fullCommand != command %}<code class="cp-code">{{ entry.fullCommand }}</code>{% endif %}
                         {% if entry.nextRunAt %}<span class="text-quiet text-sm">{{ 'Next run {time}'|t('backup', {time: relative(entry.nextRunAt)})|raw }}</span>{% endif %}
                     </dd>
                 {% else %}
-                    <dd><span class="cb-fact-value text-quiet">{{ 'Not scheduled'|t('backup') }}</span></dd>
+                    <dd class="m-0"><span class="{{ valueClass }} text-quiet">{{ 'Not scheduled'|t('backup') }}</span></dd>
                 {% endfor %}
             </div>
         {% endfor %}
         <div>
-            <dt>{{ 'Monitor'|t('backup') }}</dt>
-            <dd>
+            <dt class="{{ termClass }}">{{ 'Monitor'|t('backup') }}</dt>
+            <dd class="{{ detailClass }}">
                 {% if not monitorEnabled %}
-                    <span class="cb-fact-value text-quiet">{{ 'Not configured'|t('backup') }}</span>
+                    <span class="{{ valueClass }} text-quiet">{{ 'Not configured'|t('backup') }}</span>
                 {% elseif recorded is empty %}
-                    <span class="cb-fact-value text-quiet">{{ 'No data yet'|t('backup') }}</span>
+                    <span class="{{ valueClass }} text-quiet">{{ 'No data yet'|t('backup') }}</span>
                 {% else %}
-                    <span class="cb-fact-value">{{ unhealthy is empty ? 'Healthy'|t('backup') : 'Not healthy'|t('backup') }}</span>
+                    <span class="{{ valueClass }}">{{ unhealthy is empty ? 'Healthy'|t('backup') : 'Not healthy'|t('backup') }}</span>
                     {% if stale is not empty %}{{ badge('amber', 'Stale'|t('backup')) }}{% endif %}
                     <span class="text-quiet text-sm">{{ 'Checked {time}'|t('backup', {time: relative(state.lastMonitor.at)})|raw }}</span>
                 {% endif %}

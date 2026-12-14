@@ -1,20 +1,20 @@
 {% macro row(diskName, backup, sanitized, canDownload, maxBytes) %}
     {% from 'backup/_macros' import relative, badge %}
     <tr>
-        <td class="cb-wrap">
+        <td class="whitespace-normal wrap-anywhere">
             <span class="flex flex-wrap items-center gap-2">
                 <span class="font-mono">{{ backup.name }}</span>
                 {% if backup.encrypted is same as(true) %}
-                    <craft-icon class="cb-quiet-icon" name="lock" label="{{ 'Password protected'|t('backup') }}" title="{{ 'Password protected'|t('backup') }}"></craft-icon>
+                    <craft-icon class="text-quiet" name="lock" label="{{ 'Password protected'|t('backup') }}" title="{{ 'Password protected'|t('backup') }}"></craft-icon>
                 {% elseif backup.encrypted is same as(false) %}
-                    <craft-icon class="cb-quiet-icon" name="lock-open" label="{{ 'Not password protected'|t('backup') }}" title="{{ 'Not password protected'|t('backup') }}"></craft-icon>
+                    <craft-icon class="text-quiet" name="lock-open" label="{{ 'Not password protected'|t('backup') }}" title="{{ 'Not password protected'|t('backup') }}"></craft-icon>
                 {% endif %}
                 {% if sanitized %}
                     <span title="{{ 'Personal data replaced, secrets removed. Not for restoring production.'|t('backup') }}">{{ badge('blue', 'Sanitized'|t('backup')) }}</span>
                 {% endif %}
             </span>
         </td>
-        <td class="cb-num">{{ backup.size|filesize(1) }}</td>
+        <td class="text-end">{{ backup.size|filesize(1) }}</td>
         <td>{{ relative(backup.modified) }}</td>
         {% if canDownload %}
             <td class="text-end">
@@ -34,22 +34,19 @@
     </tr>
 {% endmacro %}
 
-{# Free space and the warning line, matching the free disk space check. #}
+{# Used space, red once free space drops below the free disk space check's threshold. #}
 {% macro usage(disk, threshold) %}
+    {% from 'backup/_macros' import badge %}
     {% set total = disk.diskUsage.total %}
     {% set used = total - disk.diskUsage.free %}
-    {% set backups = min(disk.backupsBytes, used) %}
     {% set low = disk.diskUsage.free < total * threshold %}
-    <div class="cb-usage{{ low ? ' cb-usage--low' }}">
-        <div class="cb-usage-bar" aria-hidden="true">
-            <span class="cb-usage-backups" style="width: {{ (backups / total * 100)|round(2) }}%"></span>
-            <span class="cb-usage-other" style="width: {{ ((used - backups) / total * 100)|round(2) }}%"></span>
-            <span class="cb-usage-limit" style="inset-inline-start: {{ ((1 - threshold) * 100)|round(2) }}%" title="{{ 'Warning below {percent} free'|t('backup', {percent: (threshold * 100)|round ~ '%'}) }}"></span>
-        </div>
-        <p class="cb-usage-legend">
-            <span><span class="cb-swatch cb-usage-backups"></span>{{ '{size} backups'|t('backup', {size: disk.backupsBytes|filesize(1)}) }}</span>
-            <span><span class="cb-swatch cb-usage-other"></span>{{ '{size} used'|t('backup', {size: used|filesize(1)}) }}</span>
-            <span class="cb-usage-free">{{ 'Disk: {free} free of {total}'|t('backup', {free: disk.diskUsage.free|filesize(1), total: total|filesize(1)}) }}</span>
+    <div class="grid gap-sm mt-3">
+        <craft-progress-bar progress="{{ (used / total * 100)|round(2) }}" label="{{ 'Disk usage'|t('backup') }}"
+            {{- low ? ' style="--c-progress-bar-fill-color: var(--c-color-danger-border-normal)"' }}></craft-progress-bar>
+        <p class="flex flex-wrap items-center gap-3 text-sm text-quiet m-0">
+            <span>{{ 'Disk: {free} free of {total}'|t('backup', {free: disk.diskUsage.free|filesize(1), total: total|filesize(1)}) }}</span>
+            <span>{{ '{size} backups'|t('backup', {size: disk.backupsBytes|filesize(1)}) }}</span>
+            {% if low %}{{ badge('red', 'Low disk space'|t('backup')) }}{% endif %}
         </p>
     </div>
 {% endmacro %}
@@ -58,19 +55,19 @@
 {% set threshold = constant('webhubworks\\backup\\services\\BackupHealthInspector::LOW_DISK_SPACE_THRESHOLD') %}
 
 {% if disks is empty %}
-    <p class="text-quiet">{{ 'No backup disks are configured in backup.backup.destination.disks.'|t('backup') }}</p>
+    <craft-empty icon="hard-drive" label="{{ 'No backup disks are configured in backup.backup.destination.disks.'|t('backup') }}"></craft-empty>
 {% else %}
-    <div class="cb-stack cb-stack--loose">
+    <div class="grid gap-xl">
         {% for diskName, disk in disks %}
             {% set count = disk.backups|length + (disk.sanitized ? 1 : 0) %}
             <div>
-                <div class="cb-disk-head">
-                    <h3 class="cp-h3">{{ diskName }}</h3>
+                <div class="flex flex-wrap items-baseline gap-2 mb-sm">
+                    <h3 class="cp-h3 m-0">{{ diskName }}</h3>
                     <span class="text-quiet">{{ '{count, plural, =1{# file} other{# files}}'|t('backup', {count: count}) }}</span>
-                    <code class="cp-code cb-truncate" title="{{ disk.location }}">{{ disk.location }}</code>
+                    <craft-truncate class="min-w-0"><code class="cp-code">{{ disk.location }}</code></craft-truncate>
                 </div>
                 {% if count == 0 %}
-                    <p class="text-quiet">{{ 'No backups found on this disk.'|t('backup') }}</p>
+                    <craft-empty appearance="outline" icon="box-archive" label="{{ 'No backups found on this disk.'|t('backup') }}"></craft-empty>
                 {% else %}
                     <div class="cb-scroll">
                         <table class="cp-table cp-table--aligned">
@@ -83,7 +80,7 @@
                             <thead>
                                 <tr>
                                     <th>{{ 'File'|t('backup') }}</th>
-                                    <th class="cb-num">{{ 'Size'|t('backup') }}</th>
+                                    <th class="text-end">{{ 'Size'|t('backup') }}</th>
                                     <th>{{ 'Created'|t('backup') }}</th>
                                     {% if canDownload %}<th><span class="sr-only">{{ 'Actions'|t('backup') }}</span></th>{% endif %}
                                 </tr>
@@ -105,7 +102,7 @@
                     <p class="text-quiet text-sm mt-3">{{ '{size} backups'|t('backup', {size: disk.backupsBytes|filesize(1)}) }}</p>
                 {% endif %}
                 {% if not disk.isLocal %}
-                    <p class="text-quiet text-sm mt-1">{{ 'Password protection is only detected on local disks.'|t('backup') }}</p>
+                    <p class="text-quiet text-sm mt-2">{{ 'Password protection is only detected on local disks.'|t('backup') }}</p>
                 {% endif %}
             </div>
         {% endfor %}
