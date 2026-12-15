@@ -1,5 +1,8 @@
 # Backup
 
+> [!NOTE]
+> This README covers version 2, for Craft CMS 4 and 5. For Craft CMS 6, use version 3 and follow the [README for version 3](https://github.com/webhubworks/craft-backup/tree/3.x#readme).
+
 **Database and file backups for Craft CMS, modeled on `spatie/laravel-backup`.** A nightly cron job dumps the database, archives your files, encrypts the archive, and ships it to your own server over SFTP, to Amazon S3, Google Cloud Storage, or Azure Blob Storage. A retention policy prunes old archives, and you get a message when a backup fails or goes stale.
 
 If you've used `laravel-backup` on a Laravel project, you already know the commands and the config shape. The plugin is free.
