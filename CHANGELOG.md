@@ -1,6 +1,6 @@
 # Release Notes for Craft Backup
 
-## 3.0.0 - Unreleased
+## 3.0.0 - 2026-12-15
 
 > **Breaking change:** 3.0 is a rewrite for Craft CMS 6 on top of `spatie/laravel-backup`. The config, the commands, the events, and the archive format change. To upgrade from 2.x, follow the upgrade steps in the README.
 
@@ -28,6 +28,19 @@
 - All 2.x events. Use Spatie's events instead.
 - The 2.x console commands, including `backup/publish-config` and `backup/decrypt`.
 - The `sanitize.targets` setting.
+
+## 2.9.0 - 2026-12-12
+
+### Added
+- The **Backup** button in the Backups utility opens a menu. **Craft DB backup** runs Craft's own database backup and downloads it, as before. **DB backup** and **Full backup** queue the plugin's `backup/run --only-db` and `backup/run`, which save to all targets and run the retention cleanup. The page follows the job and refreshes when it finishes.
+
+### Changed
+- The **Download backup** checkbox is gone. A **Sanitized copy** now always downloads when it's ready, if the browser can download it.
+
+## 2.8.1 - 2026-12-09
+
+### Changed
+- When the database user can't create the scratch database for sanitized copies, the Backups utility explains why in an info icon next to the disabled **Sanitized copy** button. Before, it showed the reason and the `GRANT` statement as a long note next to the button.
 
 ## 2.8.0 - 2026-12-03
 
