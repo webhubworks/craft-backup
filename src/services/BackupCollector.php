@@ -26,14 +26,14 @@ class BackupCollector
      *     <diskName> => [
      *       'driver'        => 'local'|'s3'|'sftp'|...|null,
      *       'isLocal'       => bool,
-     *       'backups'       => [['name','size','modified','encrypted'], ...],   // newest first
+     *       'backups'       => [['name','size','modified','encrypted','kind'], ...],   // newest first
      *       'backupsBytes'  => int,
      *       'diskUsage'     => ['total' => int, 'free' => int]|null,            // local only
      *       'location'      => string,
      *     ],
      *   ]
      *
-     * @return array<string, array{driver:?string, isLocal:bool, backups:array<int, array{name:string, size:int, modified:int, encrypted:?bool}>, backupsBytes:int, diskUsage:array{total:int, free:int}|null, location:string}>
+     * @return array<string, array{driver:?string, isLocal:bool, backups:array<int, array{name:string, size:int, modified:int, encrypted:?bool, kind:'db'|'sanitized'|null}>, backupsBytes:int, diskUsage:array{total:int, free:int}|null, location:string}>
      */
     public function collect(): array
     {
@@ -64,7 +64,12 @@ class BackupCollector
                 continue;
             }
 
-            $rows = $this->listBackups($disk, $backupName, $isLocal);
+            $rows = [
+                ...$this->listBackups($disk, $backupName, $isLocal),
+                ...$this->listBackups($disk, $backupName, $isLocal, 'db'),
+                ...$this->listBackups($disk, $backupName, $isLocal, 'sanitized'),
+            ];
+            usort($rows, static fn (array $a, array $b): int => $b['modified'] <=> $a['modified']);
 
             $result[$diskName] = [
                 'driver' => $driver !== '' ? $driver : null,
@@ -107,12 +112,13 @@ class BackupCollector
     }
 
     /**
-     * @return array<int, array{name:string, size:int, modified:int, encrypted:?bool}>
+     * @param  'db'|'sanitized'|null  $kind  Also the suffix of the folder; null lists the full backups.
+     * @return array<int, array{name:string, size:int, modified:int, encrypted:?bool, kind:'db'|'sanitized'|null}>
      */
-    private function listBackups(Filesystem $disk, string $folder, bool $isLocal): array
+    private function listBackups(Filesystem $disk, string $backupName, bool $isLocal, ?string $kind = null): array
     {
         try {
-            $files = $disk->files($folder);
+            $files = $disk->files($backupName.($kind === null ? '' : "-$kind"));
         } catch (Throwable) {
             return [];
         }
@@ -146,10 +152,9 @@ class BackupCollector
                 'size' => $size,
                 'modified' => $modified,
                 'encrypted' => $encrypted,
+                'kind' => $kind,
             ];
         }
-
-        usort($rows, static fn (array $a, array $b): int => $b['modified'] <=> $a['modified']);
 
         return $rows;
     }

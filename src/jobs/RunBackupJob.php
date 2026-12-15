@@ -8,8 +8,10 @@ use CraftCms\Cms\Queue\Job;
 use CraftCms\Cms\Support\Facades\I18N;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Throwable;
 use webhubworks\backup\exceptions\BackupFailedException;
 use webhubworks\backup\Plugin;
+use webhubworks\backup\services\DatabaseBackup;
 
 /**
  * Runs `backup:run` from the queue, so events and notifications match the scheduled run.
@@ -25,8 +27,16 @@ class RunBackupJob extends Job
 
     public const QUEUED = 'backup.run-queued';
 
+    // How the last database backup ended, for the utility: ['at' => Unix time, 'ok' => bool].
+    public const LAST_DB_RUN = 'backup.last-db-run';
+
     // Also the scheduled backup:run's mutex name: spatie empties one temp directory at the start of every run, so two runs at once break each other.
     public const LOCK = 'backup.run';
+
+    public function __construct(private readonly bool $onlyDb = false)
+    {
+        parent::__construct();
+    }
 
     public function handle(): void
     {
@@ -36,6 +46,13 @@ class RunBackupJob extends Job
         try {
             if (! $lock->get()) {
                 throw new BackupFailedException('A backup is already running.');
+            }
+
+            if ($this->onlyDb) {
+                app(DatabaseBackup::class)->run();
+                Cache::put(self::LAST_DB_RUN, ['at' => time(), 'ok' => true]);
+
+                return;
             }
 
             // backup:run catches its own exceptions and fires BackupHasFailed, so only the exit code tells us it failed.
@@ -49,8 +66,18 @@ class RunBackupJob extends Job
         }
     }
 
+    // Laravel calls this for exceptions and timeouts alike. A failed full backup is recorded from spatie's events instead.
+    public function failed(?Throwable $e): void
+    {
+        if ($this->onlyDb) {
+            Cache::put(self::LAST_DB_RUN, ['at' => time(), 'ok' => false]);
+        }
+    }
+
     protected function defaultDescription(): string
     {
-        return I18N::prep('Running backup', [], Plugin::HANDLE);
+        return $this->onlyDb
+            ? I18N::prep('Backing up database', [], Plugin::HANDLE)
+            : I18N::prep('Running backup', [], Plugin::HANDLE);
     }
 }

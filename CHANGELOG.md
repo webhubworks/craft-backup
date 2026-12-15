@@ -9,6 +9,7 @@
 - Backups, retention, health checks, and notifications come from `spatie/laravel-backup` 10.5, which installs with the plugin. Backups go to any Laravel disk.
 - The plugin schedules `backup:clean`, `backup:run`, and `backup:monitor` every night. To schedule them yourself, set `schedule` to `false` in `config/craft/backup.php`.
 - File backups leave out Craft's generated files: `public/vendor/craft`, `public/cpresources`, `storage/runtime`, `storage/backups`, and `storage/logs`.
+- **Run backup** in the Backups utility runs a full backup or backs up only the database. Database backups go to every backup disk, under `<backup.name>-db/`. Each disk keeps the newest three. Cleanup, health checks, and notifications ignore them.
 - The `backup:run`, `backup:download`, and `backup:sanitize` permissions for the actions in the Backups utility.
 
 ### Changed

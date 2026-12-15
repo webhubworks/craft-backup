@@ -1,4 +1,4 @@
-{% macro row(diskName, backup, sanitized, canDownload, maxBytes) %}
+{% macro row(diskName, backup, canDownload, maxBytes) %}
     {% from 'backup/_macros' import relative, badge %}
     <tr>
         <td class="whitespace-normal wrap-anywhere">
@@ -9,7 +9,9 @@
                 {% elseif backup.encrypted is same as(false) %}
                     <craft-icon class="text-quiet" name="lock-open" label="{{ 'Not password protected'|t('backup') }}" title="{{ 'Not password protected'|t('backup') }}"></craft-icon>
                 {% endif %}
-                {% if sanitized %}
+                {% if backup.kind == 'db' %}
+                    {{ badge('gray', 'Database only'|t('backup')) }}
+                {% elseif backup.kind == 'sanitized' %}
                     <span title="{{ 'Personal data replaced, secrets removed. Not for restoring production.'|t('backup') }}">{{ badge('blue', 'Sanitized'|t('backup')) }}</span>
                 {% endif %}
             </span>
@@ -25,7 +27,7 @@
                         {{ csrfInput() }}
                         <input type="hidden" name="disk" value="{{ diskName }}">
                         <input type="hidden" name="file" value="{{ backup.name }}">
-                        {% if sanitized %}<input type="hidden" name="sanitized" value="1">{% endif %}
+                        {% if backup.kind %}<input type="hidden" name="kind" value="{{ backup.kind }}">{% endif %}
                         <craft-button type="submit" size="small" icon="download">{{ 'Download'|t('backup') }}</craft-button>
                     </form>
                 {% endif %}
@@ -59,7 +61,7 @@
 {% else %}
     <div class="grid gap-xl">
         {% for diskName, disk in disks %}
-            {% set count = disk.backups|length + (disk.sanitized ? 1 : 0) %}
+            {% set count = disk.backups|length %}
             <div>
                 <div class="flex flex-wrap items-baseline gap-2 mb-sm">
                     <h3 class="cp-h3 m-0">{{ diskName }}</h3>
@@ -87,11 +89,8 @@
                             </thead>
                             <tbody>
                                 {% for backup in disk.backups %}
-                                    {{ _self.row(diskName, backup, false, canDownload, maxBytes) }}
+                                    {{ _self.row(diskName, backup, canDownload, maxBytes) }}
                                 {% endfor %}
-                                {% if disk.sanitized %}
-                                    {{ _self.row(diskName, disk.sanitized, true, canDownload, maxBytes) }}
-                                {% endif %}
                             </tbody>
                         </table>
                     </div>

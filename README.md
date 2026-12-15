@@ -118,7 +118,7 @@ The utility shows the following:
 
 - **Health:** the last run, the last successful run, the schedule, and the result of the last health check.
 - **Checks:** Spatie's health checks for each disk.
-- **Backups:** the backups on each disk, with the disk usage.
+- **Backups:** the full and database backups on each disk, with the disk usage.
 - **Notifications:** the configured channels and the events each one receives.
 - **Sanitized copy:** the newest copy, and what a copy does with your config.
 
@@ -126,9 +126,17 @@ Each action in the utility needs its own permission:
 
 | Action | Permission | Notes |
 |---|---|---|
-| Run a backup | `backup:run` | Queues a job that runs `backup:run`. |
+| Run a backup | `backup:run` | **Full backup** queues a job that runs `backup:run`. **Database only** queues a [database backup](#database-backups). |
 | Download a backup | `backup:download` | Works for every disk. Files over 500 MB are refused; get those from the disk directly. |
 | Create a sanitized copy | `backup:sanitize` | Queues a job. |
+
+### Database backups
+
+To save a snapshot of the database before a deployment or a migration, select **Run backup** > **Database only** in the Backups utility. The backup goes to every disk in `backup.destination.disks`, into a `<backup.name>-db/` folder. Each disk keeps the newest three.
+
+A database backup doesn't replace a full backup, so Spatie's cleanup and health checks ignore it, and the utility doesn't count it as the last run. It sends no notifications. If it fails, the utility says so, and the queue manager shows the error.
+
+This applies only to backups from the utility. If you run `php artisan backup:run --only-db` yourself, Spatie stores the archive with the full backups and counts it as one.
 
 ## Sanitized copy
 

@@ -26,6 +26,9 @@ use webhubworks\backup\services\BackupStateStore;
  */
 class RecordBackupEvents
 {
+    /** Set while DatabaseBackup runs: its events must not change the last run, and a failed dump's event carries no backup name to tell it by. */
+    public static bool $paused = false;
+
     public function __construct(private readonly BackupStateStore $store) {}
 
     public function subscribe(Dispatcher $events): void
@@ -38,11 +41,19 @@ class RecordBackupEvents
 
     public function onBackupSuccess(BackupWasSuccessful $event): void
     {
+        if (self::$paused) {
+            return;
+        }
+
         $this->store->recordBackupSuccess($event->diskName, $event->backupName);
     }
 
     public function onBackupFailure(BackupHasFailed $event): void
     {
+        if (self::$paused) {
+            return;
+        }
+
         $this->store->recordBackupFailure($event->diskName, $event->backupName, $event->exception->getMessage());
     }
 

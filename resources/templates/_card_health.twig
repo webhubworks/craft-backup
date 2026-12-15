@@ -83,7 +83,13 @@
     {% endif %}
     {% if can('backup:run') %}
         <div slot="action" class="grid justify-items-end gap-xs text-end">
-            <craft-button type="button" variant="primary" icon="play" data-cb-run>{{ 'Run backup'|t('backup') }}</craft-button>
+            <craft-action-menu label="{{ 'Run backup'|t('backup') }}">
+                <craft-button slot="invoker" type="button" variant="primary" icon="play">{{ 'Run backup'|t('backup') }}</craft-button>
+                <div slot="content">
+                    <craft-action-item icon="box-archive" data-cb-run="full">{{ 'Full backup'|t('backup') }}</craft-action-item>
+                    <craft-action-item icon="database" data-cb-run="db">{{ 'Database only'|t('backup') }}</craft-action-item>
+                </div>
+            </craft-action-menu>
             <span class="text-sm" role="status" data-cb-run-status></span>
         </div>
     {% endif %}

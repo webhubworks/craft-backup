@@ -46,11 +46,12 @@ class Plugin extends BasePlugin
         // BackupUtility takes over the db-backup id, and Craft registers plugin utilities before boot() runs.
         app(UtilityTypes::class)->remove(DbBackup::class);
 
-        // Sanitized copies on a local disk sit next to spatie's folder, which spatie excludes, but not in it.
-        $sanitizedCopies = [];
+        // Sanitized copies and database backups on a local disk sit next to spatie's folder, which spatie excludes, but not in it.
+        $ownFolders = [];
         foreach ((array) config('backup.backup.destination.disks', []) as $disk) {
             if (config("filesystems.disks.{$disk}.driver") === 'local') {
-                $sanitizedCopies[] = rtrim((string) config("filesystems.disks.{$disk}.root"), '/').'/'.config('backup.backup.name').'-sanitized';
+                $folder = rtrim((string) config("filesystems.disks.{$disk}.root"), '/').'/'.config('backup.backup.name');
+                array_push($ownFolders, $folder.'-sanitized', $folder.'-db');
             }
         }
 
@@ -60,7 +61,7 @@ class Plugin extends BasePlugin
             ...array_map(public_path(...), self::PUBLIC_EXCLUDES),
             // spatie excludes only its own run's folder in here, not the sanitize-* folders that hold unsanitized dumps.
             rtrim((string) (config('backup.backup.temporary_directory') ?: storage_path('app/backup-temp')), '/'),
-            ...$sanitizedCopies,
+            ...$ownFolders,
         ]))]);
     }
 

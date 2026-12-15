@@ -23,7 +23,7 @@ it('adds the Craft excludes to the file backup', function () {
     );
 });
 
-it('excludes the temporary directory and sanitized copies on local disks', function () {
+it('excludes the temporary directory, sanitized copies, and database backups on local disks', function () {
     config([
         'backup.backup.name' => 'site',
         'backup.backup.temporary_directory' => null,
@@ -34,8 +34,9 @@ it('excludes the temporary directory and sanitized copies on local disks', funct
     app(Plugins::class)->getPlugin('backup')->register();
 
     expect(config('backup.backup.source.files.exclude'))
-        ->toContain(storage_path('app/backup-temp'), '/srv/backups/site-sanitized')
-        ->not->toContain('/cloud/site-sanitized');
+        ->toContain(storage_path('app/backup-temp'), '/srv/backups/site-sanitized', '/srv/backups/site-db')
+        ->not->toContain('/cloud/site-sanitized')
+        ->not->toContain('/cloud/site-db');
 });
 
 it('schedules clean, run, and monitor', function () {

@@ -7,8 +7,8 @@
     'X-CSRF-TOKEN': window.Craft?.csrfTokenValue ?? '',
   });
 
-  const request = async (url, method = 'GET', accept = 'application/json') => {
-    const response = await fetch(url, { method, headers: headers(accept), credentials: 'same-origin' });
+  const request = async (url, method = 'GET', accept = 'application/json', body) => {
+    const response = await fetch(url, { method, headers: headers(accept), credentials: 'same-origin', body });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.message || `HTTP ${response.status}`);
@@ -57,22 +57,31 @@
     if (name === 'sanitize') watchSanitize(root);
   };
 
-  const runBackup = async (root, button) => {
+  const runBackup = async (root, item) => {
+    const onlyDb = item.dataset.cbRun === 'db';
+    const menu = item.closest('craft-action-menu');
+    const setRunning = (running) => {
+      menu.toggleAttribute('disabled', running);
+      setBusy(menu.querySelector('[slot="invoker"]'), running);
+    };
     const status = root.querySelector('[data-cb-run-status]');
     const fail = (error) => {
       status.textContent = error.message || root.dataset.cbRequestError;
-      setBusy(button, false);
+      setRunning(false);
     };
-    setBusy(button, true);
+    setRunning(true);
     try {
-      const { message, queuedAt } = await request(root.dataset.cbRunUrl, 'POST');
+      const body = new URLSearchParams(onlyDb ? { onlyDb: '1' } : {});
+      const { message, queuedAt } = await request(root.dataset.cbRunUrl, 'POST', 'application/json', body);
       status.textContent = message;
       poll(root, async () => {
-        const { lastRunAt } = await request(root.dataset.cbRunUrl);
-        if (!lastRunAt || lastRunAt < queuedAt) return false;
-        status.textContent = '';
-        setBusy(button, false);
-        ['health', 'checks', 'backups'].forEach((card) => loadCard(root, card));
+        const { lastRunAt, lastDbRun } = await request(root.dataset.cbRunUrl);
+        const finishedAt = onlyDb ? lastDbRun?.at : lastRunAt;
+        if (!finishedAt || finishedAt < queuedAt) return false;
+        status.textContent = onlyDb ? lastDbRun.message : '';
+        setRunning(false);
+        // A database backup doesn't count toward health, so only its row is new.
+        (onlyDb ? ['backups'] : ['health', 'checks', 'backups']).forEach((card) => loadCard(root, card));
         return true;
       }, fail, 5000);
     } catch (error) {

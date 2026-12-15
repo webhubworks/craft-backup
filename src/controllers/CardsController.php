@@ -5,16 +5,12 @@ declare(strict_types=1);
 namespace webhubworks\backup\controllers;
 
 use CraftCms\Cms\Utility\Utilities;
-use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
-use Throwable;
 use webhubworks\backup\services\BackupCollector;
 use webhubworks\backup\services\BackupHealthInspector;
 use webhubworks\backup\services\BackupNotificationsInspector;
 use webhubworks\backup\services\BackupScheduleInspector;
-use webhubworks\backup\services\EncryptionDetector;
 use webhubworks\backup\services\sanitize\CraftBackups;
 use webhubworks\backup\services\sanitize\SanitizePreview;
 use webhubworks\backup\services\sanitize\SanitizeStatus;
@@ -46,15 +42,8 @@ readonly class CardsController
 
     public function backups(BackupCollector $collector): Response
     {
-        $folder = config('backup.backup.name').'-sanitized';
-        $disks = $collector->collect();
-
-        foreach ($disks as $diskName => $disk) {
-            $disks[$diskName]['sanitized'] = $this->sanitizedCopy($diskName, $folder, $disk['isLocal']);
-        }
-
         return $this->card('backups', [
-            'disks' => $disks,
+            'disks' => $collector->collect(),
             'maxBytes' => BackupsController::MAX_DOWNLOAD_BYTES,
         ]);
     }
@@ -78,38 +67,6 @@ readonly class CardsController
             'problem' => $backups->scratchProblem(),
             'status' => SanitizeStatus::get(),
         ]);
-    }
-
-    /**
-     * The newest sanitized copy on a disk, in the shape of a BackupCollector row.
-     * SanitizedCopy keeps one per disk, named by its creation time.
-     *
-     * @return array{name:string, size:int, modified:int, encrypted:?bool}|null
-     */
-    private function sanitizedCopy(string $diskName, string $folder, bool $isLocal): ?array
-    {
-        try {
-            $disk = Storage::disk($diskName);
-            $path = collect($disk->files($folder))
-                ->filter(fn (string $file) => preg_match('/\.zip$/i', $file) === 1)
-                ->sort()
-                ->last();
-
-            if ($path === null) {
-                return null;
-            }
-
-            return [
-                'name' => basename($path),
-                'size' => (int) $disk->size($path),
-                'modified' => (int) $disk->lastModified($path),
-                'encrypted' => $isLocal && $disk instanceof FilesystemAdapter
-                    ? (new EncryptionDetector)->isEncrypted($disk->path($path))
-                    : null,
-            ];
-        } catch (Throwable) {
-            return null;
-        }
     }
 
     /**
