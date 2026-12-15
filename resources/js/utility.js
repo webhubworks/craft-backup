@@ -43,7 +43,10 @@
     const body = root.querySelector(`[data-cb-card="${name}"] [data-cb-body]`);
     body.setAttribute('aria-busy', 'true');
     try {
-      body.innerHTML = await request(body.closest('[data-cb-card]').dataset.cbUrl, 'GET', 'text/html');
+      // Craft wraps the utility in a form, and innerHTML inside a form drops the first nested one: the newest backup's download.
+      const template = document.createElement('template');
+      template.innerHTML = await request(body.closest('[data-cb-card]').dataset.cbUrl, 'GET', 'text/html');
+      body.replaceChildren(template.content);
     } catch (error) {
       const callout = document.createElement('craft-callout');
       callout.setAttribute('variant', 'danger');
